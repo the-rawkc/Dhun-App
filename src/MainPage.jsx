@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import Sidebar from './components/Sidebar';
 import TopBar from './components/TopBar';
 import MobileNav from './components/MobileNav';
@@ -29,6 +29,7 @@ import {
 
 const MainPage = () => {
   const dispatch = useDispatch();
+  const { activeSong } = useSelector((state) => state.player);
   const [session, setSession] = useState(getActiveSession());
   const [showAuthLanding, setShowAuthLanding] = useState(!getActiveSession());
 
@@ -75,9 +76,14 @@ const MainPage = () => {
         <TopBar />
 
         {/* Scrollable Viewport */}
-        <main className="flex-1 overflow-y-auto custom-scrollbar px-4 md:px-8 py-6 pb-40 lg:pb-32">
-          <div className="max-w-7xl mx-auto">
-            <Routes>
+        <main
+          className={`flex-1 overflow-y-auto custom-scrollbar px-4 md:px-8 pt-6 ${
+            activeSong?.title ? 'pb-36 lg:pb-28' : 'pb-20 lg:pb-8'
+          }`}
+        >
+          <div className="max-w-7xl mx-auto min-h-full flex flex-col">
+            <div className="flex-1">
+              <Routes>
               <Route path="/" element={<Home />} />
               <Route path="/search" element={<Search />} />
               <Route path="/search/:searchTerm" element={<Search />} />
@@ -94,8 +100,9 @@ const MainPage = () => {
               <Route path="/profile" element={<Profile />} />
               <Route path="/admin" element={<AdminPortal />} />
               <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-            <footer className="mt-12 pt-6 pb-4 border-t theme-border text-center text-xs theme-text-muted select-none">
+              </Routes>
+            </div>
+            <footer className="mt-10 pt-5 pb-2 border-t theme-border text-center text-xs theme-text-muted select-none">
               made with <span className="text-rose-500">❤️</span> by The-Rawkc
             </footer>
           </div>
