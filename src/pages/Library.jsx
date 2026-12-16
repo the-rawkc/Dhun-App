@@ -20,8 +20,9 @@ import {
   FaFolderPlus,
   FaMusic,
   FaUserFriends,
+  FaArrowLeft,
 } from 'react-icons/fa';
-import { getOfflineTracks } from '../services/offlineStorage';
+import { getOfflineTracks, removeOfflineTrack } from '../services/offlineStorage';
 
 const Library = () => {
   const navigate = useNavigate();
@@ -112,9 +113,11 @@ const Library = () => {
           {activeTab !== 'playlists' && (
             <button
               onClick={() => setActiveTab('playlists')}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold bg-slate-500/10 hover:bg-slate-500/20 theme-text-main transition-all"
+              className="p-2.5 rounded-full bg-slate-500/10 hover:bg-slate-500/20 theme-text-main transition-all"
+              title="All Playlists"
+              aria-label="All Playlists"
             >
-              <span>← All Playlists</span>
+              <FaArrowLeft className="text-xs" />
             </button>
           )}
 
@@ -283,7 +286,20 @@ const Library = () => {
           {offlineSongs.length > 0 ? (
             <div className="space-y-1">
               {offlineSongs.map((song, i) => (
-                <SongRow key={song.videoId || i} song={song} index={i} songs={offlineSongs} />
+                <SongRow
+                  key={song.videoId || i}
+                  song={song}
+                  index={i}
+                  songs={offlineSongs}
+                  onRemoveTrack={async (track) => {
+                    const vid = track?.videoId || track?.id;
+                    if (vid) {
+                      await removeOfflineTrack(vid);
+                      setOfflineSongs((prev) => prev.filter((s) => (s.videoId || s.id) !== vid));
+                    }
+                  }}
+                  removeLabel="Remove from Downloads"
+                />
               ))}
             </div>
           ) : (
@@ -304,9 +320,11 @@ const Library = () => {
           <div className="flex items-center justify-between">
             <button
               onClick={() => setActiveTab('playlists')}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-slate-500/10 hover:bg-slate-500/20 text-xs theme-text-main font-semibold transition-all"
+              className="p-2.5 rounded-full bg-slate-500/10 hover:bg-slate-500/20 theme-text-main transition-all"
+              title="Playlists"
+              aria-label="Playlists"
             >
-              <span>← Back to Playlists</span>
+              <FaArrowLeft className="text-xs" />
             </button>
             {favorites.length > 0 && (
               <button

@@ -105,11 +105,11 @@ const SyncedLyrics = ({ onClose }) => {
               e.stopPropagation();
               onClose();
             }}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 active:bg-rose-600 text-white font-semibold text-xs shadow transition-all cursor-pointer shrink-0"
+            className="p-2.5 rounded-full bg-white/10 hover:bg-white/20 active:bg-rose-600 text-white shadow transition-all cursor-pointer shrink-0"
             title="Close Lyrics"
+            aria-label="Close Lyrics"
           >
-            <FaTimes className="text-xs text-rose-400" />
-            <span>Close</span>
+            <FaTimes className="text-sm text-rose-400" />
           </button>
         )}
       </div>

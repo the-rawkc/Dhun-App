@@ -7,7 +7,7 @@ import {
   createPlaylist,
 } from '../redux/features/playerSlice';
 import { FaTimes, FaPlus, FaCheck, FaFolderPlus } from 'react-icons/fa';
-import { isSameSong } from '../utils/normalizeSong';
+import { isValidVideoId } from '../utils/normalizeSong';
 
 const AddToPlaylistModal = () => {
   const dispatch = useDispatch();
@@ -85,9 +85,22 @@ const AddToPlaylistModal = () => {
 
         {/* Existing Playlists list */}
         <div className="max-h-64 overflow-y-auto custom-scrollbar space-y-2">
-          {playlists.map((pl) => {
+          {playlists
+            .filter((pl) => pl.title?.trim().toLowerCase() !== 'liked songs')
+            .map((pl) => {
             const trks = Array.isArray(pl.tracks) ? pl.tracks : [];
-            const isAlreadyAdded = trks.some((t) => isSameSong(t, songToAddToPlaylist));
+            const targetVid = (songToAddToPlaylist.videoId || songToAddToPlaylist.id || '').trim();
+            const targetTitle = (songToAddToPlaylist.title || songToAddToPlaylist.name || '').trim().toLowerCase();
+            const targetArtist = (songToAddToPlaylist.artist || '').trim().toLowerCase();
+            const isAlreadyAdded = trks.some((t) => {
+              const tVid = (t?.videoId || t?.id || '').trim();
+              if (isValidVideoId(targetVid) && isValidVideoId(tVid)) {
+                return targetVid === tVid;
+              }
+              const tTitle = (t?.title || t?.name || '').trim().toLowerCase();
+              const tArtist = (t?.artist || '').trim().toLowerCase();
+              return Boolean(targetTitle && tTitle === targetTitle && targetArtist && tArtist === targetArtist);
+            });
             const isJustAdded = justAddedPlaylistId === pl.id;
             const firstTrack = trks.length > 0 ? trks[0] : null;
             const plCover =

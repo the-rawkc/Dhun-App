@@ -8,6 +8,7 @@ import {
   FaSearch,
   FaTimes,
   FaUser,
+  FaArrowLeft,
 } from 'react-icons/fa';
 
 const TopBar = () => {
@@ -91,6 +92,19 @@ const TopBar = () => {
 
   return (
     <header className="sticky top-0 z-30 flex items-center gap-3 px-4 md:px-8 py-3.5 theme-bg-main/90 backdrop-blur-md border-b theme-border">
+      {/* Universal Icon-Only Back Button on every sub-page */}
+      {location.pathname !== '/' && (
+        <button
+          type="button"
+          onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/'))}
+          className="shrink-0 p-2.5 rounded-full bg-slate-500/10 hover:bg-slate-500/20 theme-text-main transition-all active:scale-95"
+          title="Back"
+          aria-label="Back"
+        >
+          <FaArrowLeft className="text-xs" />
+        </button>
+      )}
+
       {/* Profile Icon shifted to the LEFT (Icon only, no text) */}
       <button
         onClick={() => navigate('/profile')}

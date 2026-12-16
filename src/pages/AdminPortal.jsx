@@ -139,10 +139,11 @@ const AdminPortal = () => {
 
           <button
             onClick={() => navigate('/')}
-            className="mt-6 text-xs theme-text-muted hover:theme-text-main transition-colors flex items-center justify-center gap-1.5 mx-auto"
+            className="mt-6 p-2.5 rounded-full bg-slate-500/10 hover:bg-slate-500/20 theme-text-muted hover:theme-text-main transition-colors flex items-center justify-center mx-auto"
+            title="Home"
+            aria-label="Home"
           >
-            <FaArrowLeft className="text-[10px]" />
-            <span>Back to Dhun App</span>
+            <FaArrowLeft className="text-xs" />
           </button>
         </div>
       </div>
@@ -156,10 +157,11 @@ const AdminPortal = () => {
         <div>
           <button
             onClick={() => navigate('/profile')}
-            className="flex items-center gap-1.5 text-xs font-bold text-rose-500 hover:text-rose-400 mb-1 transition-colors"
+            className="p-2 rounded-full bg-rose-500/10 text-rose-500 hover:bg-rose-500/20 mb-2 transition-colors"
+            title="Profile"
+            aria-label="Profile"
           >
-            <FaArrowLeft className="text-[10px]" />
-            <span>Back to Profile</span>
+            <FaArrowLeft className="text-xs" />
           </button>
           <h1 className="text-2xl md:text-3xl font-black theme-text-main flex items-center gap-2">
             <FaShieldAlt className="text-rose-500" />

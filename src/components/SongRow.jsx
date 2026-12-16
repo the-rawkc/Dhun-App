@@ -31,6 +31,7 @@ const SongRow = ({
   showCover = true,
   isHighlightedLiked = false,
   onRemoveTrack = null,
+  removeLabel = 'Delete from Playlist',
 }) => {
   const dispatch = useDispatch();
   const { activeSong, isPlaying, favorites } = useSelector((state) => state.player);
@@ -286,7 +287,7 @@ const SongRow = ({
                   className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-rose-500 hover:bg-rose-500/10 transition-colors text-left border-t theme-border"
                 >
                   <FaTrashAlt className="text-xs shrink-0" />
-                  <span>Delete from Playlist</span>
+                  <span>{removeLabel}</span>
                 </button>
               )}
             </div>

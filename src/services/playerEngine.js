@@ -38,6 +38,9 @@ class PlayerEngine {
     this.crossfadeAttemptedIndex = -1;
     this.isSwitchingTrack = false;
     this.playbackWatchdogTimer = null;
+    this.loadGeneration = 0;
+    this.audioUnlocked = false;
+    this.lastVisibilityChangeAt = 0;
     try {
       let savedStyle = localStorage.getItem('tunetide_crossfade_style');
       if (savedStyle) {
@@ -166,6 +169,7 @@ class PlayerEngine {
   initVisibilityListener() {
     if (typeof document === 'undefined') return;
     document.addEventListener('visibilitychange', () => {
+      this.lastVisibilityChangeAt = Date.now();
       if (!document.hidden) {
         // Returned to Dhun app foreground (user opened/returned to app)
         if (this.wasInterruptedExternally) {
@@ -179,14 +183,25 @@ class PlayerEngine {
           return;
         }
 
-        // Verify if deck is actually playing before syncing UI state
         const deck = this.currentDeck || this.deckA;
         const isDeckActuallyPlaying = deck && !deck.paused && deck.currentTime > 0;
 
-        if (this.shouldBePlaying && !this.isUserPaused && isDeckActuallyPlaying) {
+        if (this.shouldBePlaying && !this.isUserPaused) {
           this.requestWakeLock();
-          this.updateMediaSessionState('playing');
-          this.listeners.stateChange(true);
+          if (isDeckActuallyPlaying) {
+            this.updateMediaSessionState('playing');
+            this.listeners.stateChange(true);
+          } else if (deck && deck.src && !deck.src.startsWith('data:')) {
+            // Browser suspended deck while hidden; gently resume
+            deck.play().then(() => {
+              this.updateMediaSessionState('playing');
+              this.listeners.stateChange(true);
+            }).catch(() => {
+              this.shouldBePlaying = false;
+              this.updateMediaSessionState('paused');
+              this.listeners.stateChange(false);
+            });
+          }
         } else if (!isDeckActuallyPlaying) {
           this.shouldBePlaying = false;
           this.updateMediaSessionState('paused');
@@ -194,6 +209,10 @@ class PlayerEngine {
         }
       } else {
         // Entered background / screen locked:
+        // Keep background audio anchor alive briefly during transition if loading
+        if (this.shouldBePlaying && !this.isUserPaused && (this.isLoadingTrack || this.isSwitchingTrack)) {
+          this.startBackgroundAudioAnchor();
+        }
         // If mid-crossfade, immediately finish crossfade to prevent volume stall
         if (this.isCrossfading && this.crossfadeTimer) {
           clearInterval(this.crossfadeTimer);
@@ -398,6 +417,26 @@ class PlayerEngine {
             this.updateMediaSessionState('paused');
             this.releaseWakeLock();
             this.stopBackgroundAudioAnchor();
+            return;
+          }
+
+          // If pause fired right as app moved to background / screen off, attempt one gentle resume
+          // before treating it as an external interruption (calls/headset disconnect still pause cleanly).
+          const msSinceVisibility = Date.now() - (this.lastVisibilityChangeAt || 0);
+          if (msSinceVisibility < 1200 && this.shouldBePlaying && !this.isUserPaused && deck.src && !deck.src.startsWith('data:')) {
+            setTimeout(() => {
+              if (this.shouldBePlaying && !this.isUserPaused && deck === this.currentDeck && deck.paused && !deck.ended) {
+                deck.play().catch(() => {
+                  this.wasInterruptedExternally = true;
+                  this.shouldBePlaying = false;
+                  this.isUserPaused = true;
+                  this.stopBackgroundAudioAnchor();
+                  this.listeners.stateChange(false);
+                  this.updateMediaSessionState('paused');
+                  this.releaseWakeLock();
+                });
+              }
+            }, 150);
             return;
           }
 
@@ -1200,11 +1239,25 @@ class PlayerEngine {
         try {
           deck.volume = this.currentVolume ?? 0.8;
           deck.muted = false;
+          // Synchronously unlock both decks on first user gesture if idle so async fetch + play works in background
+          if (!this.audioUnlocked && (!deck.src || deck.src.startsWith('data:')) && deck.paused && !this.isLoadingTrack && !this.shouldBePlaying) {
+            deck.src = silentSrc;
+            const p = deck.play();
+            if (p && typeof p.then === 'function') {
+              p.then(() => {
+                if (deck.src === silentSrc) {
+                  deck.pause();
+                  deck.removeAttribute('src');
+                }
+              }).catch(() => {});
+            }
+          }
         } catch (e) {}
       };
 
       primeDeck(this.deckA);
       primeDeck(this.deckB);
+      this.audioUnlocked = true;
       if (this.bgAnchorEl) {
         this.bgAnchorEl.src = silentSrc;
         this.bgAnchorEl.loop = true;
@@ -1213,7 +1266,9 @@ class PlayerEngine {
         const ap = this.bgAnchorEl.play();
         if (ap && typeof ap.then === 'function') {
           ap.then(() => {
-            this.bgAnchorEl.pause();
+            if (!this.isLoadingTrack && !this.isSwitchingTrack) {
+              this.bgAnchorEl.pause();
+            }
           }).catch(() => {});
         }
       }
@@ -1292,7 +1347,8 @@ class PlayerEngine {
       }
     }
 
-    // Changing to a new track: cancel any previous in-flight fetch and active crossfade
+    // Changing to a new track: increment generation, cancel any previous in-flight fetch and active crossfade
+    const gen = ++this.loadGeneration;
     this.crossfadeAttemptedIndex = -1;
     if (this.crossfadeTimer) {
       clearInterval(this.crossfadeTimer);
@@ -1304,13 +1360,15 @@ class PlayerEngine {
 
     const isHidden = typeof document !== 'undefined' && document.hidden;
 
-    // Immediately stop outgoing audio on ALL decks so previous song NEVER lingers
+    // Immediately stop AND clear outgoing audio on ALL decks so previous song NEVER lingers or replays from start
     [this.deckA, this.deckB].forEach(d => {
       if (d) {
         this.clearDeckTimers(d);
         try {
           d.pause();
           d.currentTime = 0;
+          d.removeAttribute('src');
+          d.load();
         } catch (e) {}
       }
     });
@@ -1343,6 +1401,7 @@ class PlayerEngine {
     try {
       if (cleanVideoId) {
         const offlineRecord = await getOfflineTrack(cleanVideoId);
+        if (gen !== this.loadGeneration) return;
         if (offlineRecord?.audioBlob && offlineRecord.audioBlob.size > 100) {
           this.isOfflinePlayback = true;
           this.isDirectAudio = true;
@@ -1387,6 +1446,7 @@ class PlayerEngine {
 
     // Helper to start playback on active deck
     const applyDirectStream = (data) => {
+      if (gen !== this.loadGeneration) return;
       this.isDirectAudio = true;
       if (this.ytPlayer) {
         try {
@@ -1422,6 +1482,7 @@ class PlayerEngine {
         this.requestWakeLock();
 
         const onDeckPlaybackStarted = () => {
+          if (gen !== this.loadGeneration) return;
           this.isSwitchingTrack = false;
           this.isLoadingTrack = false;
           this.stopBackgroundAudioAnchor();
@@ -1431,24 +1492,27 @@ class PlayerEngine {
         const playPromise = deckToUse.play();
         if (playPromise !== undefined) {
           playPromise.then(onDeckPlaybackStarted).catch((err) => {
+            if (gen !== this.loadGeneration) return;
             console.warn('Direct stream immediate play rejected, awaiting readyState:', err);
             let hasPlayed = false;
             const tryPlay = () => {
-              if (hasPlayed) return;
+              if (hasPlayed || gen !== this.loadGeneration) return;
               hasPlayed = true;
               deckToUse.removeEventListener('canplay', tryPlay);
               deckToUse.removeEventListener('loadeddata', tryPlay);
               if (this.shouldBePlaying && !this.isUserPaused) {
                 deckToUse.play().then(onDeckPlaybackStarted).catch((err2) => {
+                  if (gen !== this.loadGeneration) return;
                   console.warn('Buffered play failed, trying fallback stream:', err2);
                   if (data.fallbackUrl && deckToUse.src !== data.fallbackUrl) {
                     deckToUse.src = data.fallbackUrl;
                     deckToUse.play().then(onDeckPlaybackStarted).catch(() => {
-                      if (cleanVideoId && !isHidden) this.fallbackToYouTube(cleanVideoId, autoPlay, trackMeta);
+                      if (gen !== this.loadGeneration) return;
+                      if (cleanVideoId && !isHidden) this.fallbackToYouTube(cleanVideoId, autoPlay, trackMeta, gen);
                       else this.playNextTrack(false);
                     });
                   } else if (cleanVideoId && !isHidden) {
-                    this.fallbackToYouTube(cleanVideoId, autoPlay, trackMeta);
+                    this.fallbackToYouTube(cleanVideoId, autoPlay, trackMeta, gen);
                   } else {
                     this.playNextTrack(false);
                   }
@@ -1458,7 +1522,7 @@ class PlayerEngine {
 
             deckToUse.addEventListener('canplay', tryPlay, { once: true });
             deckToUse.addEventListener('loadeddata', tryPlay, { once: true });
-            setTimeout(tryPlay, 400);
+            setTimeout(tryPlay, 4000);
           });
         }
       } else {
@@ -1488,10 +1552,11 @@ class PlayerEngine {
         );
         clearTimeout(timeoutId);
 
-        if (this.currentTrackKey !== cacheKey) return;
+        if (gen !== this.loadGeneration || this.currentTrackKey !== cacheKey) return;
 
         if (res.ok) {
           const data = await res.json();
+          if (gen !== this.loadGeneration) return;
           if (data.success && data.streamUrl && this.currentTrackKey === cacheKey) {
             this.streamCache.set(cacheKey, data);
             if (cleanVideoId) this.streamCache.set(cleanVideoId, data);
@@ -1502,16 +1567,16 @@ class PlayerEngine {
         }
       } catch (err) {
         clearTimeout(timeoutId);
-        if (this.currentTrackKey !== cacheKey) return;
+        if (gen !== this.loadGeneration || this.currentTrackKey !== cacheKey) return;
         console.warn('Direct stream fetch failed/timed out, falling back to YouTube:', err);
       }
       this.activeAbortController = null;
     }
 
     // 4. Fallback to YouTube embed if direct audio not found
-    if (this.currentTrackKey === cacheKey) {
+    if (gen === this.loadGeneration && this.currentTrackKey === cacheKey) {
       if (!isHidden) {
-        this.fallbackToYouTube(cleanVideoId, autoPlay, trackMeta);
+        this.fallbackToYouTube(cleanVideoId, autoPlay, trackMeta, gen);
       } else {
         // On lockscreen, advance to next track so playback never terminates
         this.playNextTrack(false);
@@ -1519,7 +1584,8 @@ class PlayerEngine {
     }
   }
 
-  async fallbackToYouTube(cleanVideoId, autoPlay = true, trackMeta = null) {
+  async fallbackToYouTube(cleanVideoId, autoPlay = true, trackMeta = null, gen = this.loadGeneration) {
+    if (gen !== this.loadGeneration) return;
     this.isDirectAudio = false;
     this.isOfflinePlayback = false;
     if (this.audioEl) {
@@ -1537,6 +1603,7 @@ class PlayerEngine {
         const query = `${t} ${a}`.trim();
         const searchRes = await fetch(`${API_BASE}/api/search?q=${encodeURIComponent(query)}&filter=songs&language=en&hl=en`);
         const searchData = await searchRes.json();
+        if (gen !== this.loadGeneration) return;
         if (searchData?.results?.[0]?.videoId) {
           ytVid = searchData.results[0].videoId;
           this.currentVideoId = ytVid;
@@ -1544,8 +1611,12 @@ class PlayerEngine {
       } catch (e) {}
     }
 
+    if (gen !== this.loadGeneration) return;
+
     if (!isValidVideoId(ytVid)) {
       console.warn('Cannot fallback to YouTube: no valid videoId found for track');
+      this.isSwitchingTrack = false;
+      this.isLoadingTrack = false;
       return;
     }
 
@@ -1556,6 +1627,8 @@ class PlayerEngine {
     if (!this.isReady || !this.ytPlayer || typeof this.ytPlayer.loadVideoById !== 'function') {
       this.pendingVideoId = ytVid;
       this.pendingAutoPlay = autoPlay;
+      this.isSwitchingTrack = false;
+      this.isLoadingTrack = false;
       return;
     }
 
@@ -1567,8 +1640,12 @@ class PlayerEngine {
       } else {
         this.ytPlayer.cueVideoById(ytVid);
       }
+      this.isSwitchingTrack = false;
+      this.isLoadingTrack = false;
     } catch (e) {
       console.warn('loadVideo fallback to YouTube error:', e);
+      this.isSwitchingTrack = false;
+      this.isLoadingTrack = false;
     }
   }
 
@@ -1831,6 +1908,9 @@ class PlayerEngine {
     try {
       if (!this.wakeLock) {
         this.wakeLock = await navigator.wakeLock.request('screen');
+        this.wakeLock.addEventListener('release', () => {
+          this.wakeLock = null;
+        });
       }
     } catch (e) {}
   }

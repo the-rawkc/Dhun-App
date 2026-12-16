@@ -12,7 +12,7 @@ import {
   toggleFavorite,
   toggleMobilePlayer,
   openAddToPlaylistModal,
-  setIsEqualizerModalOpen,
+  addToQueue,
 } from '../../redux/features/playerSlice';
 import { playerEngine } from '../../services/playerEngine';
 import {
@@ -26,15 +26,14 @@ import {
   FaRegHeart,
   FaArrowLeft,
   FaListUl,
-  FaDownload,
-  FaCheck,
   FaFolderPlus,
   FaMicrophoneAlt,
-  FaSlidersH,
+  FaEllipsisV,
+  FaUser,
+  FaCompactDisc,
+  FaPlus,
 } from 'react-icons/fa';
 import SyncedLyrics from '../SyncedLyrics';
-import { saveTrackOffline, getOfflineTrack, isTrackDownloadedSync } from '../../services/offlineStorage';
-import { isValidVideoId } from '../../utils/normalizeSong';
 
 const formatTime = (secs) => {
   if (isNaN(secs) || secs < 0) return '0:00';
@@ -88,26 +87,32 @@ const MobilePlayerModal = ({ onOpenQueue }) => {
   } = useSelector((state) => state.player);
 
   const [activeTab, setActiveTab] = useState('art'); // 'art' | 'lyrics'
-  const [downloadStatus, setDownloadStatus] = useState('idle');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef(null);
 
-  // Verify offline download status specifically for the current activeSong
+  // Always reset to Poster View and close 3-dot menu whenever the playing window closes
   useEffect(() => {
-    let mounted = true;
-    const vId = activeSong?.videoId;
-    if (vId && isValidVideoId(vId)) {
-      setDownloadStatus(isTrackDownloadedSync(vId) ? 'downloaded' : 'idle');
-      getOfflineTrack(vId).then((item) => {
-        if (mounted) setDownloadStatus(item ? 'downloaded' : 'idle');
-      }).catch(() => {
-        if (mounted) setDownloadStatus('idle');
-      });
-    } else {
-      setDownloadStatus('idle');
+    if (!isMobilePlayerOpen) {
+      setActiveTab('art');
+      setMenuOpen(false);
     }
-    return () => {
-      mounted = false;
+  }, [isMobilePlayerOpen]);
+
+  // Close 3-dot menu on outside click
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handleOutside = (e) => {
+      if (menuRef.current && !menuRef.current.contains(e.target)) {
+        setMenuOpen(false);
+      }
     };
-  }, [activeSong?.videoId]);
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+    };
+  }, [menuOpen]);
 
   // Handle mobile phone physical/gesture Back button via history popstate
   useEffect(() => {
@@ -128,6 +133,8 @@ const MobilePlayerModal = ({ onOpenQueue }) => {
   }, [isMobilePlayerOpen, dispatch]);
 
   const handleClose = () => {
+    setActiveTab('art');
+    setMenuOpen(false);
     if (window.history.state?.modal === 'mobile-player') {
       window.history.back();
     } else {
@@ -148,14 +155,16 @@ const MobilePlayerModal = ({ onOpenQueue }) => {
     dispatch(togglePlayPauseNow());
   };
 
-  const handleDownload = async () => {
-    if (downloadStatus === 'downloaded' || downloadStatus === 'downloading') return;
-    setDownloadStatus('downloading');
-    try {
-      await saveTrackOffline(activeSong);
-      setDownloadStatus('downloaded');
-    } catch (e) {
-      setDownloadStatus('idle');
+  const primaryArtist = (activeSong.artist || '').split(/,\s*|\s+&\s+/)[0]?.trim();
+
+  const handleViewAlbum = () => {
+    setMenuOpen(false);
+    const albumBrowseId = activeSong.albumId || (typeof activeSong.browseId === 'string' && activeSong.browseId.startsWith('MPRE') ? activeSong.browseId : null);
+    dispatch(toggleMobilePlayer(false));
+    if (albumBrowseId) {
+      navigate(`/album/${encodeURIComponent(albumBrowseId)}`);
+    } else {
+      navigate(`/search/${encodeURIComponent(activeSong.album || activeSong.title || '')}`);
     }
   };
 
@@ -183,15 +192,14 @@ const MobilePlayerModal = ({ onOpenQueue }) => {
 
       {/* Top Header */}
       <div className="flex items-center justify-between px-5 pt-4 pb-1 shrink-0">
-        {/* Prominent Back Button */}
+        {/* Prominent Icon-Only Back Button */}
         <button
           onClick={handleClose}
-          className="flex items-center gap-1.5 px-3 py-1.5 -ml-1 rounded-full text-white/90 bg-black/40 backdrop-blur-md hover:bg-black/60 active:scale-95 transition-all border border-white/15 shadow-lg"
+          className="p-2.5 -ml-1 rounded-full text-white/90 bg-black/40 backdrop-blur-md hover:bg-black/60 active:scale-95 transition-all border border-white/15 shadow-lg"
           title="Back"
           aria-label="Back"
         >
           <FaArrowLeft className="text-sm text-rose-400" />
-          <span className="text-xs font-bold text-rose-400">Back</span>
         </button>
 
         <div className="flex flex-col items-center">
@@ -205,23 +213,97 @@ const MobilePlayerModal = ({ onOpenQueue }) => {
 
         <div className="flex items-center gap-1.5">
           <button
-            onClick={() => dispatch(setIsEqualizerModalOpen(true))}
-            className="p-2 rounded-full text-white/90 hover:text-white bg-black/40 backdrop-blur-md border border-white/15 active:scale-95 transition-all shadow-lg"
-            title="Pro Sound Equalizer"
-          >
-            <FaSlidersH className="text-sm text-rose-400" />
-          </button>
-
-          <button
             onClick={() => {
               handleClose();
               if (onOpenQueue) onOpenQueue();
             }}
-            className="p-2 -mr-1 rounded-full text-white/90 hover:text-white bg-black/40 backdrop-blur-md border border-white/15 active:scale-95 transition-all shadow-lg"
+            className="p-2.5 rounded-full text-white/90 hover:text-white bg-black/40 backdrop-blur-md border border-white/15 active:scale-95 transition-all shadow-lg"
             title="Queue"
+            aria-label="Queue"
           >
-            <FaListUl className="text-base" />
+            <FaListUl className="text-sm" />
           </button>
+
+          {/* 3-Dot Song Options Menu */}
+          <div className="relative" ref={menuRef}>
+            <button
+              onClick={() => setMenuOpen((prev) => !prev)}
+              className="p-2.5 -mr-1 rounded-full text-white/90 hover:text-white bg-black/40 backdrop-blur-md border border-white/15 active:scale-95 transition-all shadow-lg"
+              title="Song Options"
+              aria-label="Song Options"
+            >
+              <FaEllipsisV className="text-sm" />
+            </button>
+
+            {menuOpen && (
+              <div className="absolute right-0 top-full mt-2 w-52 py-1.5 rounded-2xl bg-neutral-900/95 backdrop-blur-xl border border-white/15 shadow-2xl z-50 animate-fade-in text-white">
+                {primaryArtist && (
+                  <button
+                    onClick={(e) => {
+                      setMenuOpen(false);
+                      handleArtistClick(primaryArtist, e);
+                    }}
+                    className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-semibold hover:bg-rose-500/20 hover:text-rose-400 transition-colors text-left"
+                  >
+                    <FaUser className="text-xs text-rose-400 shrink-0" />
+                    <span className="truncate">View Artist</span>
+                  </button>
+                )}
+
+                <button
+                  onClick={handleViewAlbum}
+                  className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-semibold hover:bg-rose-500/20 hover:text-rose-400 transition-colors text-left"
+                >
+                  <FaCompactDisc className="text-xs text-rose-400 shrink-0" />
+                  <span>View Album</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setMenuOpen(false);
+                    dispatch(openAddToPlaylistModal(activeSong));
+                  }}
+                  className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-semibold hover:bg-rose-500/20 hover:text-rose-400 transition-colors text-left"
+                >
+                  <FaFolderPlus className="text-xs text-rose-400 shrink-0" />
+                  <span>Add to Playlist</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setMenuOpen(false);
+                    dispatch(addToQueue(activeSong));
+                  }}
+                  className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-semibold hover:bg-rose-500/20 hover:text-rose-400 transition-colors text-left"
+                >
+                  <FaPlus className="text-xs text-rose-400 shrink-0" />
+                  <span>Add to Queue</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setMenuOpen(false);
+                    dispatch(toggleFavorite(activeSong));
+                  }}
+                  className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-semibold hover:bg-rose-500/20 hover:text-rose-400 transition-colors text-left"
+                >
+                  {isFav ? <FaHeart className="text-xs text-rose-500 shrink-0" /> : <FaRegHeart className="text-xs text-rose-400 shrink-0" />}
+                  <span>{isFav ? 'Remove from Liked' : 'Add to Liked'}</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setActiveTab('lyrics');
+                  }}
+                  className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-semibold hover:bg-rose-500/20 hover:text-rose-400 transition-colors text-left border-t border-white/10"
+                >
+                  <FaMicrophoneAlt className="text-xs text-rose-400 shrink-0" />
+                  <span>Live Lyrics</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -296,17 +378,6 @@ const MobilePlayerModal = ({ onOpenQueue }) => {
             title="Add to Playlist"
           >
             <FaFolderPlus className="text-lg" />
-          </button>
-
-          {/* Offline Download */}
-          <button
-            onClick={handleDownload}
-            className={`p-2.5 rounded-full active:scale-95 transition-all bg-black/30 backdrop-blur-md border border-white/10 shadow-md ${
-              downloadStatus === 'downloaded' ? 'text-emerald-400' : 'text-white/90 hover:text-rose-400'
-            }`}
-            title="Download Offline"
-          >
-            {downloadStatus === 'downloaded' ? <FaCheck className="text-base" /> : <FaDownload className="text-base" />}
           </button>
 
           {/* Like */}
