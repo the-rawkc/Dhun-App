@@ -96,7 +96,7 @@ const MainPage = () => {
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
             <footer className="mt-12 pt-6 pb-4 border-t theme-border text-center text-xs theme-text-muted select-none">
-              Made with <span className="text-rose-500">❤️</span> by Rawkc
+              made with <span className="text-rose-500">❤️</span> by The-Rawkc
             </footer>
           </div>
         </main>
