@@ -586,6 +586,61 @@ const playerSlice = createSlice({
       triggerCloudSync(state);
     },
 
+    reorderPlaylists: (state, action) => {
+      const { fromIndex, toIndex } = action.payload || {};
+      if (
+        typeof fromIndex !== 'number' ||
+        typeof toIndex !== 'number' ||
+        fromIndex === toIndex ||
+        fromIndex < 0 ||
+        toIndex < 0 ||
+        fromIndex >= state.playlists.length ||
+        toIndex >= state.playlists.length
+      ) {
+        return;
+      }
+      const next = [...state.playlists];
+      const [moved] = next.splice(fromIndex, 1);
+      next.splice(toIndex, 0, moved);
+      state.playlists = next;
+      saveItem('tunetide_playlists', state.playlists);
+      triggerCloudSync(state);
+    },
+
+    reorderPlaylistTracks: (state, action) => {
+      const { playlistId, fromIndex, toIndex } = action.payload || {};
+      if (
+        !playlistId ||
+        typeof fromIndex !== 'number' ||
+        typeof toIndex !== 'number' ||
+        fromIndex === toIndex
+      ) {
+        return;
+      }
+      state.playlists = state.playlists.map((pl) => {
+        if (pl.id !== playlistId) return pl;
+        const currentTracks = Array.isArray(pl.tracks) ? [...pl.tracks] : [];
+        if (
+          fromIndex < 0 ||
+          toIndex < 0 ||
+          fromIndex >= currentTracks.length ||
+          toIndex >= currentTracks.length
+        ) {
+          return pl;
+        }
+        const [moved] = currentTracks.splice(fromIndex, 1);
+        currentTracks.splice(toIndex, 0, moved);
+        const firstImg = currentTracks[0]?.thumbnail || currentTracks[0]?.cover || currentTracks[0]?.image;
+        return {
+          ...pl,
+          tracks: currentTracks,
+          cover: firstImg || pl.cover,
+        };
+      });
+      saveItem('tunetide_playlists', state.playlists);
+      triggerCloudSync(state);
+    },
+
     appendQueueTracks: (state, action) => {
       const { newTracks = [] } = action.payload || {};
       if (!Array.isArray(newTracks) || newTracks.length === 0) return;
@@ -690,6 +745,8 @@ export const {
   clearQueue,
   syncCurrentTrack,
   setPlaylistTracks,
+  reorderPlaylists,
+  reorderPlaylistTracks,
   appendQueueTracks,
   setIsEqualizerModalOpen,
   setEqualizerPreset,

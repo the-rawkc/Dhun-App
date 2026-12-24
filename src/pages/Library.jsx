@@ -8,7 +8,9 @@ import {
   shufflePlayTracks,
   createPlaylist,
   loadCloudUserData,
+  reorderPlaylists,
 } from '../redux/features/playerSlice';
+import { useHoldToReorder } from '../hooks/useHoldToReorder';
 import { getActiveSession, fetchCloudProfile } from '../services/authService';
 import SongRow from '../components/SongRow';
 import ArtistCard from '../components/ArtistCard';
@@ -36,6 +38,11 @@ const Library = () => {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [playlistTitle, setPlaylistTitle] = useState('');
   const [includeActiveSong, setIncludeActiveSong] = useState(true);
+
+  const { activeIndex: draggingPlaylistIdx, getItemProps: getPlaylistDragProps } = useHoldToReorder({
+    itemCount: playlists.length,
+    onReorder: (fromIndex, toIndex) => dispatch(reorderPlaylists({ fromIndex, toIndex })),
+  });
 
   useEffect(() => {
     if (location?.state?.tab) {
@@ -188,8 +195,8 @@ const Library = () => {
             </div>
           </div>
 
-          {/* User Custom Playlists as Compact List-Item Boxes */}
-          {playlists.map((pl) => {
+          {/* User Custom Playlists as Compact List-Item Boxes (Hold 2s to reorder) */}
+          {playlists.map((pl, plIdx) => {
             const trks = Array.isArray(pl.tracks) ? pl.tracks : [];
             const firstTrack = trks.length > 0 ? trks[0] : null;
             const plCover =
@@ -198,12 +205,19 @@ const Library = () => {
               firstTrack?.image ||
               pl.cover ||
               'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=400&auto=format&fit=crop&q=80';
+            const isDraggingThis = draggingPlaylistIdx === plIdx;
+            const dragProps = getPlaylistDragProps(plIdx);
 
             return (
               <div
                 key={pl.id}
+                {...dragProps}
                 onClick={() => navigate(`/playlist/${pl.id}`)}
-                className="flex items-center justify-between p-2.5 sm:p-3 rounded-2xl glass-card hover:bg-slate-500/10 cursor-pointer group transition-all border theme-border shadow-sm"
+                className={`relative flex items-center justify-between p-2.5 sm:p-3 rounded-2xl glass-card cursor-pointer group transition-colors border shadow-sm select-none ${
+                  isDraggingThis
+                    ? 'ring-2 ring-rose-500 border-rose-500 bg-rose-500/15 shadow-2xl shadow-rose-500/30 cursor-grabbing'
+                    : 'hover:bg-slate-500/10 theme-border'
+                }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl overflow-hidden bg-dark-800 shrink-0 shadow-md">

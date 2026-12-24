@@ -12,7 +12,9 @@ import {
   renamePlaylist,
   removeTrackFromPlaylist,
   addTrackToPlaylist,
+  reorderPlaylistTracks,
 } from '../redux/features/playerSlice';
+import { useHoldToReorder } from '../hooks/useHoldToReorder';
 import SongRow from '../components/SongRow';
 import {
   FaPlay,
@@ -219,6 +221,16 @@ const PlaylistDetails = () => {
     setIsEditingTitle(false);
   };
 
+  const tracks = Array.isArray(playlist?.tracks) ? playlist.tracks : [];
+  const { activeIndex: draggingTrackIdx, getItemProps: getTrackDragProps } = useHoldToReorder({
+    itemCount: tracks.length,
+    onReorder: (fromIndex, toIndex) => {
+      if (playlist?.id) {
+        dispatch(reorderPlaylistTracks({ playlistId: playlist.id, fromIndex, toIndex }));
+      }
+    },
+  });
+
   if (!playlist) {
     return (
       <div className="flex flex-col items-center justify-center py-24 gap-4 theme-text-muted">
@@ -234,7 +246,6 @@ const PlaylistDetails = () => {
     );
   }
 
-  const tracks = Array.isArray(playlist.tracks) ? playlist.tracks : [];
   const lastAddedTrack = tracks.length > 0 ? tracks[tracks.length - 1] : activeSong;
   const lastVideoId = lastAddedTrack?.videoId;
 
@@ -627,22 +638,35 @@ const PlaylistDetails = () => {
       {/* Tracks List */}
       {tracks.length > 0 ? (
         <div className="space-y-1">
-          {tracks.map((song, i) => (
-            <SongRow
-              key={`${song.videoId}-${i}`}
-              song={song}
-              index={i}
-              songs={tracks}
-              onRemoveTrack={() =>
-                dispatch(
-                  removeTrackFromPlaylist({
-                    playlistId: playlist.id,
-                    videoId: song.videoId,
-                  })
-                )
-              }
-            />
-          ))}
+          {tracks.map((song, i) => {
+            const isDraggingThis = draggingTrackIdx === i;
+            const dragProps = getTrackDragProps(i);
+            return (
+              <div
+                key={`${song.videoId}-${i}`}
+                {...dragProps}
+                className={`relative rounded-2xl transition-shadow ${
+                  isDraggingThis
+                    ? 'ring-2 ring-rose-500 bg-rose-500/15 shadow-2xl shadow-rose-500/30 cursor-grabbing'
+                    : ''
+                }`}
+              >
+                <SongRow
+                  song={song}
+                  index={i}
+                  songs={tracks}
+                  onRemoveTrack={() =>
+                    dispatch(
+                      removeTrackFromPlaylist({
+                        playlistId: playlist.id,
+                        videoId: song.videoId,
+                      })
+                    )
+                  }
+                />
+              </div>
+            );
+          })}
         </div>
       ) : (
         <div className="py-12 text-center theme-text-muted text-sm">
