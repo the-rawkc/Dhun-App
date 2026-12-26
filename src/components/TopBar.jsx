@@ -91,7 +91,7 @@ const TopBar = () => {
   };
 
   return (
-    <header className="sticky top-0 z-30 flex items-center gap-3 px-4 md:px-8 py-3.5 theme-bg-main/90 backdrop-blur-md border-b theme-border">
+    <header className="sticky top-0 z-30 flex items-center gap-3 px-4 md:px-8 pt-[calc(0.875rem+env(safe-area-inset-top,0px))] pb-3.5 theme-bg-main/90 backdrop-blur-md border-b theme-border">
       {/* Universal Icon-Only Back Button on every sub-page */}
       {location.pathname !== '/' && (
         <button

@@ -191,7 +191,7 @@ const MobilePlayerModal = ({ onOpenQueue }) => {
       </div>
 
       {/* Top Header */}
-      <div className="flex items-center justify-between px-5 pt-4 pb-1 shrink-0">
+      <div className="flex items-center justify-between px-5 pt-[calc(1rem+env(safe-area-inset-top,0px))] pb-1 shrink-0">
         {/* Prominent Icon-Only Back Button */}
         <button
           onClick={handleClose}
@@ -416,7 +416,7 @@ const MobilePlayerModal = ({ onOpenQueue }) => {
       </div>
 
       {/* Playback Controls (Shifted upwards with generous bottom clearance) */}
-      <div className="flex items-center justify-between px-6 pt-2 pb-14 sm:pb-16 shrink-0">
+      <div className="flex items-center justify-between px-6 pt-2 pb-[calc(3rem+env(safe-area-inset-bottom,0px))] sm:pb-[calc(4rem+env(safe-area-inset-bottom,0px))] shrink-0">
         {/* Shuffle Button with active indicator */}
         <button
           onClick={() => dispatch(toggleShuffle())}

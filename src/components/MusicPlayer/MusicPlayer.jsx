@@ -411,7 +411,7 @@ const MusicPlayer = () => {
       {/* ─── Mobile Mini-Player Bar ──────────────────────────────────── */}
       <div
         onClick={() => dispatch(toggleMobilePlayer(true))}
-        className="lg:hidden fixed bottom-[56px] left-2 right-2 h-16 theme-bg-card/95 backdrop-blur-xl border theme-border rounded-2xl px-3 flex items-center justify-between z-30 shadow-2xl cursor-pointer select-none"
+        className="lg:hidden fixed bottom-[calc(58px+env(safe-area-inset-bottom,0px))] left-2 right-2 h-16 theme-bg-card/95 backdrop-blur-xl border theme-border rounded-2xl px-3 flex items-center justify-between z-30 shadow-2xl cursor-pointer select-none"
       >
         {/* Tiny top progress line */}
         <div className="absolute top-0 left-3 right-3 h-[2px] bg-slate-500/20 rounded-full overflow-hidden">

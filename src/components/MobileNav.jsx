@@ -12,7 +12,7 @@ const mobileTabs = [
 
 const MobileNav = () => {
   return (
-    <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 theme-bg-main/95 backdrop-blur-xl border-t theme-border px-2 py-1.5 flex items-center justify-around select-none">
+    <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 theme-bg-main/95 backdrop-blur-xl border-t theme-border px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom,0px))] flex items-center justify-around select-none">
       {mobileTabs.map((tab) => (
         <NavLink
           key={tab.name}

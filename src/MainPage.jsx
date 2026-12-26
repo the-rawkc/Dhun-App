@@ -66,7 +66,7 @@ const MainPage = () => {
   }, [session, dispatch]);
 
   return (
-    <div className="relative flex h-screen w-screen overflow-hidden theme-bg-main theme-text-main font-sans">
+    <div className="relative flex h-[100dvh] w-screen overflow-hidden theme-bg-main theme-text-main font-sans">
       {/* Desktop Left Sidebar */}
       <Sidebar />
 
@@ -78,7 +78,9 @@ const MainPage = () => {
         {/* Scrollable Viewport */}
         <main
           className={`flex-1 overflow-y-auto custom-scrollbar px-4 md:px-8 pt-6 ${
-            activeSong?.title ? 'pb-36 lg:pb-28' : 'pb-20 lg:pb-8'
+            activeSong?.title
+              ? 'pb-[calc(9rem+env(safe-area-inset-bottom,0px))] lg:pb-28'
+              : 'pb-[calc(5rem+env(safe-area-inset-bottom,0px))] lg:pb-8'
           }`}
         >
           <div className="max-w-7xl mx-auto min-h-full flex flex-col">
