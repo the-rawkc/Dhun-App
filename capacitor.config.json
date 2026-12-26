@@ -1,0 +1,13 @@
+{
+  "appId": "com.dhun.music",
+  "appName": "Dhun",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": true
+  },
+  "android": {
+    "backgroundColor": "#09090b",
+    "allowMixedContent": true
+  }
+}
