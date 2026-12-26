@@ -2,15 +2,11 @@
   "name": "dhun-music-app",
   "private": true,
   "version": "0.0.0",
-  "bin": {
-    "deno": "./bin/deno"
-  },
   "scripts": {
     "start": "node server.mjs",
     "dev": "concurrently -n \"API,WEB\" -c \"cyan,green\" \"npm run server\" \"npm run client\"",
     "client": "vite",
-    "server": "deno run --allow-net --allow-env --allow-read --allow-write Verome-API/main.ts",
-    "server:dev": "deno run --watch --allow-net --allow-env --allow-read --allow-write Verome-API/main.ts",
+    "server": "node server.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "cap:sync": "npm run build && npx cap sync android",
