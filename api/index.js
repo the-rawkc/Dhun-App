@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import CryptoJS from 'crypto-js';
+import pg from 'pg';
 
 // Verome-API/src/services/ytmusic-parser.ts
 function parseSearchResults(data) {
@@ -2094,6 +2095,32 @@ var usersCache = {};
 var masterIndex = {};
 var isLoaded = false;
 var lastCloudFetch = 0;
+var pgPool = null;
+var pgTableReady = false;
+
+async function getPgPool() {
+  const dbUrl = (process.env.DATABASE_URL || '').trim();
+  if (!dbUrl) return null;
+  if (!pgPool) {
+    const isLocal = dbUrl.includes('localhost') || dbUrl.includes('127.0.0.1');
+    pgPool = new pg.Pool({
+      connectionString: dbUrl,
+      ssl: isLocal ? false : { rejectUnauthorized: false },
+      max: 5,
+    });
+  }
+  if (!pgTableReady) {
+    await pgPool.query(`
+      CREATE TABLE IF NOT EXISTS dhun_users (
+        phone TEXT PRIMARY KEY,
+        data JSONB NOT NULL,
+        updated_at BIGINT NOT NULL
+      )
+    `);
+    pgTableReady = true;
+  }
+  return pgPool;
+}
 
 function compressUser(user) {
   if (!user) return '';
@@ -2220,6 +2247,21 @@ async function saveMasterIndex() {
 }
 
 async function fetchUserFromCloud(cleanPhone) {
+  try {
+    const pool = await getPgPool();
+    if (pool) {
+      const result = await pool.query('SELECT data FROM dhun_users WHERE phone = $1', [cleanPhone]);
+      if (result.rows.length > 0 && result.rows[0].data) {
+        const user = result.rows[0].data;
+        usersCache[cleanPhone] = user;
+        return user;
+      }
+      return null;
+    }
+  } catch (err) {
+    console.warn(`Postgres fetch failed for ${cleanPhone}:`, err);
+  }
+
   await fetchMasterIndex();
   const objId = masterIndex[cleanPhone];
   if (!objId) return null;
@@ -2245,6 +2287,23 @@ async function fetchUserFromCloud(cleanPhone) {
 async function persistUserToCloud(user) {
   if (!user || !user.phone) return;
   const cleanPhone = user.phone;
+
+  try {
+    const pool = await getPgPool();
+    if (pool) {
+      await pool.query(
+        `INSERT INTO dhun_users (phone, data, updated_at)
+         VALUES ($1, $2::jsonb, $3)
+         ON CONFLICT (phone) DO UPDATE
+         SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`,
+        [cleanPhone, JSON.stringify(user), user.updatedAt || Date.now()]
+      );
+      return;
+    }
+  } catch (err) {
+    console.error(`Postgres persist failed for ${cleanPhone}:`, err);
+  }
+
   const compressed = compressUser(user);
 
   let objId = masterIndex[cleanPhone];
@@ -2289,6 +2348,23 @@ async function persistUserToCloud(user) {
 async function ensureDB(force = false) {
   const now = Date.now();
   if (!force && isLoaded && now - lastCloudFetch < 5000) return;
+
+  try {
+    const pool = await getPgPool();
+    if (pool) {
+      const result = await pool.query('SELECT phone, data FROM dhun_users');
+      for (const row of result.rows) {
+        if (row.phone && row.data) {
+          usersCache[row.phone] = row.data;
+        }
+      }
+      isLoaded = true;
+      lastCloudFetch = now;
+      return;
+    }
+  } catch (err) {
+    console.warn('Postgres ensureDB failed:', err);
+  }
 
   await fetchMasterIndex();
 
@@ -2645,7 +2721,12 @@ async function handleWebRequest(req) {
   try {
     let response = null;
     if (pathname === "/health" || pathname === "/api/health") {
-      return json({ status: "ok", version: "2.0.0", platform: "vercel" });
+      return json({
+        status: "ok",
+        version: "2.0.0",
+        platform: "render",
+        database: process.env.DATABASE_URL ? "postgres" : "cloud-fallback",
+      });
     }
     if (pathname === "/api/auth/login")
       return await handleAuthLogin(req);
