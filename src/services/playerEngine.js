@@ -693,9 +693,17 @@ class PlayerEngine {
     if (this.queueIndex !== nextIdx) {
       this.crossfadeAttemptedIndex = -1;
     }
+    const prevQueue = Array.isArray(this.queue) ? this.queue : [];
     const newQueue = Array.isArray(songs) ? songs : [];
-    const prevQueueLength = this.queue ? this.queue.length : 0;
+    const prevQueueLength = prevQueue.length;
     const prevShuffle = this.isShuffle;
+    const getTrackKey = (t) => (t ? (t.videoId || t.id || t.title || '') : '');
+    const queueContentChanged =
+      newQueue.length !== prevQueueLength ||
+      (newQueue.length > 0 && (
+        getTrackKey(newQueue[0]) !== getTrackKey(prevQueue[0]) ||
+        getTrackKey(newQueue[newQueue.length - 1]) !== getTrackKey(prevQueue[prevQueueLength - 1])
+      ));
 
     this.queue = newQueue;
     this.queueIndex = nextIdx;
@@ -704,7 +712,7 @@ class PlayerEngine {
 
     // Build or preserve stable shuffle order
     if (this.isShuffle && newQueue.length > 0) {
-      const queueChanged = newQueue.length !== prevQueueLength || !prevShuffle;
+      const queueChanged = queueContentChanged || !prevShuffle;
       if (queueChanged || !Array.isArray(this.shuffleOrder) || this.shuffleOrder.length !== newQueue.length) {
         this.shuffleOrder = this.buildShuffleOrder(newQueue.length, nextIdx);
         this.shufflePos = 0;
@@ -1025,6 +1033,10 @@ class PlayerEngine {
         this.shufflePos = (this.shuffleOrder.length > 1) ? 1 : 0;
       }
       nextIndex = this.shuffleOrder[this.shufflePos];
+      if (this.queue.length > 1 && nextIndex === this.queueIndex) {
+        this.shufflePos = (this.shufflePos + 1) % this.shuffleOrder.length;
+        nextIndex = this.shuffleOrder[this.shufflePos];
+      }
     } else {
       nextIndex = (this.nextUpcomingIndex !== null && this.nextUpcomingIndex >= 0 && this.nextUpcomingIndex < this.queue.length)
         ? this.nextUpcomingIndex
@@ -1202,6 +1214,25 @@ class PlayerEngine {
         ],
       });
     } catch (e) {}
+    if (this.shouldBePlaying && !this.isUserPaused) {
+      this.syncNativeBackgroundService(true, track);
+    }
+  }
+
+  syncNativeBackgroundService(shouldRun, track = null) {
+    try {
+      const bg = typeof window !== 'undefined' ? window.Capacitor?.Plugins?.BackgroundAudio : null;
+      if (!bg) return;
+      if (shouldRun) {
+        const active = track || this.currentTrack || {};
+        bg.start({
+          title: active.title || 'Dhun Music',
+          artist: active.artist || 'Playing in background',
+        }).catch(() => {});
+      } else {
+        bg.stop().catch(() => {});
+      }
+    } catch (e) {}
   }
 
   updateMediaSessionState(state) {
@@ -1209,6 +1240,11 @@ class PlayerEngine {
       try {
         navigator.mediaSession.playbackState = state;
       } catch (e) {}
+    }
+    if (state === 'playing') {
+      this.syncNativeBackgroundService(true, this.currentTrack);
+    } else if (state === 'paused' && this.isUserPaused) {
+      this.syncNativeBackgroundService(false);
     }
   }
 
