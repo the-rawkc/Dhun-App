@@ -1732,16 +1732,14 @@ async function handleAudioStream(searchParams) {
 
     let item = Array.isArray(sData?.results) ? sData.results.find((c) => isGoodMatch(c, true)) : null;
 
-    // If not found with artist constraint, try clean query alone (allow strong title match even if composer/singer differs)
-    if (!item) {
+    // If not found with artist, try clean query alone while still validating artist match
+    if (!item && cleanArtist) {
       const fallbackUrl = `https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&n=10&p=1&_marker=0&ctx=web6dot0&q=${encodeURIComponent(cleanTitle)}`;
       const fRes = await fetch(fallbackUrl, {
         headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" }
       });
       const fData = await fRes.json();
-      item = Array.isArray(fData?.results)
-        ? (fData.results.find((c) => isGoodMatch(c, true)) || fData.results.find((c) => isGoodMatch(c, false)))
-        : null;
+      item = Array.isArray(fData?.results) ? fData.results.find((c) => isGoodMatch(c, true)) : null;
     }
 
     if (!item) {
@@ -1759,7 +1757,7 @@ async function handleAudioStream(searchParams) {
         });
         const dData = await dRes.json();
         const candItem = dData[song.id];
-        if (isGoodMatch(candItem, false)) {
+        if (isGoodMatch(candItem, true)) {
           item = candItem;
         }
       }

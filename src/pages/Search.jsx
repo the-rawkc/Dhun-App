@@ -74,37 +74,15 @@ const Search = () => {
         combined = res?.results || (Array.isArray(res) ? res : []);
         nextTok = res?.continuationToken || null;
 
-        // In 'All Results' tab, ensure both matching artists and dedicated songs are fetched (Spotify-style)
-        if (!activeFilter) {
-          const hasArtist = combined.some((i) => i.resultType === 'artist' || i.browseId?.startsWith('UC'));
-          const songCount = combined.filter((i) => i.videoId && i.resultType === 'song').length;
-          const extraRequests = [];
-          if (!hasArtist && queryTerm) {
-            extraRequests.push(
-              fetch(`${API_BASE}/api/search?q=${encodeURIComponent(queryTerm)}&filter=artists&language=en&hl=en`)
-                .then((r) => r.json())
-                .catch(() => null)
-            );
-          } else {
-            extraRequests.push(Promise.resolve(null));
-          }
-          if (songCount < 25) {
-            extraRequests.push(
-              fetch(`${API_BASE}/api/search?q=${encodeURIComponent(queryTerm)}&filter=songs&language=en&hl=en`)
-                .then((r) => r.json())
-                .catch(() => null)
-            );
-          } else {
-            extraRequests.push(Promise.resolve(null));
-          }
-          const [artistsRes, songsRes] = await Promise.all(extraRequests);
-          if (artistsRes?.results?.length) {
-            combined = [...artistsRes.results.slice(0, 4), ...combined];
-          }
-          if (songsRes?.results?.length) {
-            combined = [...combined, ...songsRes.results];
-            nextTok = nextTok || songsRes.continuationToken || null;
-          }
+        // In 'All Results' tab or whenever song count is under 25, append dedicated songs query so all songs for this topic/search show
+        if (!activeFilter && combined.filter((i) => i.videoId || i.resultType === 'song').length < 25) {
+          try {
+            const songsRes = await fetch(`${API_BASE}/api/search?q=${encodeURIComponent(queryTerm)}&filter=songs&language=en&hl=en`).then((r) => r.json());
+            if (songsRes?.results?.length) {
+              combined = [...combined, ...songsRes.results];
+              nextTok = nextTok || songsRes.continuationToken || null;
+            }
+          } catch (e) {}
         }
 
         // Deduplicate items by videoId or browseId
@@ -198,54 +176,34 @@ const Search = () => {
 
   const decodedTerm = searchTerm ? decodeURIComponent(searchTerm) : '';
   const cleanQueryLower = decodedTerm.toLowerCase().trim();
-  const invalidArtistSet = new Set(['song', 'video', 'album', 'ep', 'single', 'playlist', 'podcast', 'episode']);
 
   const artists = results.filter((item) => item.resultType === 'artist' || item.browseId?.startsWith('UC'));
   const albums = results.filter((item) => item.resultType === 'album' || item.browseId?.startsWith('MPRE'));
 
-  // Detect if user searched an artist name (Spotify-style Top Artist match)
-  const matchedArtist = artists.find((a) => {
-    const aName = (a.title || a.name || '').toLowerCase().trim();
-    return aName && cleanQueryLower && (aName === cleanQueryLower || aName.includes(cleanQueryLower) || cleanQueryLower.includes(aName));
-  }) || (artists.length > 0 && cleanQueryLower.length >= 3 && !activeFilter ? artists[0] : null);
+  // Only show artist at the top when its name matches 100%
+  const exactMatchedArtist = cleanQueryLower
+    ? artists.find((a) => (a.title || a.name || '').toLowerCase().trim() === cleanQueryLower)
+    : null;
+  const exactArtistName = (exactMatchedArtist?.title || exactMatchedArtist?.name || '').toLowerCase().trim();
 
-  const matchedArtistName = (matchedArtist?.title || matchedArtist?.name || '').toLowerCase().trim();
-
-  // Filter to playable music tracks only (valid 11-char videoId, no non-music placeholder artists)
+  // Normalize songs (keep valid music tracks in natural relevance order)
   const rawSongs = results
-    .filter((item) => {
-      const hasValidId = typeof item.videoId === 'string' && /^[a-zA-Z0-9_-]{11}$/.test(item.videoId);
-      if (!hasValidId) return false;
-      if (item.resultType === 'podcast' || item.resultType === 'episode') return false;
-      const itemArtistLower = (item.artist || item.artists?.[0]?.name || '').toLowerCase().trim();
-      if (invalidArtistSet.has(itemArtistLower)) return false;
-      return item.resultType === 'song' || item.resultType === 'video' || !item.resultType;
-    })
+    .filter((item) => item.resultType === 'song' || item.resultType === 'video' || (!item.resultType && item.videoId))
     .map(normalizeSong)
     .filter(Boolean);
 
-  // If user searched an artist name, keep songs related to that artist at the top (hide random unrelated songs when artist songs exist)
   let songs = rawSongs;
-  if (matchedArtistName && activeFilter !== 'albums') {
-    const artistTokens = matchedArtistName.split(/\s+/).filter((w) => w.length > 2);
-    const byArtist = rawSongs.filter((s) => {
+  if (exactArtistName && activeFilter !== 'albums') {
+    const byExactArtist = rawSongs.filter((s) => {
       const sa = (s.artist || '').toLowerCase();
-      const st = (s.title || '').toLowerCase();
       const extraArtists = Array.isArray(s.artists)
         ? s.artists.map((a) => (typeof a === 'string' ? a : a?.name || '').toLowerCase()).join(' ')
         : '';
-      const combinedArtists = `${sa} ${extraArtists}`;
-      return (
-        combinedArtists.includes(matchedArtistName) ||
-        st.includes(matchedArtistName) ||
-        artistTokens.some((tok) => combinedArtists.includes(tok))
-      );
+      return sa.includes(exactArtistName) || extraArtists.includes(exactArtistName);
     });
-    if (byArtist.length >= 5) {
-      songs = byArtist;
-    } else if (byArtist.length > 0) {
-      const byArtistIds = new Set(byArtist.map((s) => s.videoId));
-      songs = [...byArtist, ...rawSongs.filter((s) => !byArtistIds.has(s.videoId))];
+    if (byExactArtist.length > 0) {
+      const ids = new Set(byExactArtist.map((s) => s.videoId));
+      songs = [...byExactArtist, ...rawSongs.filter((s) => !ids.has(s.videoId))];
     }
   }
 
@@ -351,16 +309,12 @@ const Search = () => {
 
       {!loading && (
         <>
-          {/* Artists Match — Shown at the Top (Spotify-style) */}
-          {artists.length > 0 && (activeFilter === '' || activeFilter === 'artists') && (
+          {/* Exact 100% Matched Artist — Shown at the Top only on 100% name match */}
+          {exactMatchedArtist && activeFilter === '' && (
             <div>
-              <h3 className="text-base md:text-lg font-bold theme-text-main mb-3">
-                {matchedArtist ? 'Top Artist' : 'Artists'}
-              </h3>
+              <h3 className="text-base md:text-lg font-bold theme-text-main mb-3">Artist</h3>
               <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-2.5 sm:gap-3">
-                {artists.map((artist, i) => (
-                  <ArtistCard key={artist.browseId || i} artist={artist} />
-                ))}
+                <ArtistCard key={exactMatchedArtist.browseId || 'exact-artist'} artist={exactMatchedArtist} />
               </div>
             </div>
           )}
@@ -370,7 +324,7 @@ const Search = () => {
             <div>
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-xl font-bold theme-text-main">
-                  {matchedArtist ? `Songs by ${matchedArtist.title || matchedArtist.name}` : `All Songs (${prioritizedSongs.length})`}
+                  All Songs ({prioritizedSongs.length})
                 </h3>
                 <button
                   onClick={handlePlayAllSongs}
@@ -416,6 +370,18 @@ const Search = () => {
                   )}
                 </div>
               )}
+            </div>
+          )}
+
+          {/* Artists — Down the Order (or when Artists tab is selected) */}
+          {artists.length > 0 && (!exactMatchedArtist || activeFilter === 'artists') && (
+            <div>
+              <h3 className="text-base md:text-lg font-bold theme-text-main mb-3">Artists</h3>
+              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-2.5 sm:gap-3">
+                {artists.map((artist, i) => (
+                  <ArtistCard key={artist.browseId || i} artist={artist} />
+                ))}
+              </div>
             </div>
           )}
 

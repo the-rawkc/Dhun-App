@@ -197,7 +197,7 @@ const TopBar = () => {
 
         {/* Smooth Music-Only Autocomplete Dropdown */}
         {isFocused && query.trim().length >= 2 && (suggestions.length > 0 || !isLoadingSuggestions) && (
-          <div className="absolute top-full left-0 right-0 mt-2 py-2 rounded-2xl theme-bg-card/95 border theme-border shadow-2xl backdrop-blur-xl z-50 overflow-hidden animate-fade-in transition-all duration-200">
+          <div className="absolute top-full left-0 right-0 mt-2 py-2 rounded-2xl theme-bg-card border theme-border shadow-2xl z-50 overflow-hidden animate-fade-in transition-all duration-200">
             {suggestions.length > 0 && (
               <>
                 <div className="px-4 py-1 text-[10px] font-bold uppercase tracking-wider text-rose-500/90">
