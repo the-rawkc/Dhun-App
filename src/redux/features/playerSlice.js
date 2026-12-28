@@ -577,7 +577,7 @@ const playerSlice = createSlice({
           return {
             ...pl,
             tracks: normalized,
-            cover: pl.cover || firstImg,
+            cover: firstImg || pl.cover,
           };
         }
         return pl;

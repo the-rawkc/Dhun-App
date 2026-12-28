@@ -25,6 +25,7 @@ import {
   FaArrowLeft,
 } from 'react-icons/fa';
 import { getOfflineTracks, removeOfflineTrack } from '../services/offlineStorage';
+import { getHighResArtwork } from '../utils/normalizeSong';
 
 const Library = () => {
   const navigate = useNavigate();
@@ -199,10 +200,14 @@ const Library = () => {
           {playlists.map((pl, plIdx) => {
             const trks = Array.isArray(pl.tracks) ? pl.tracks : [];
             const firstTrack = trks.length > 0 ? trks[0] : null;
+            const firstTrackArt = firstTrack
+              ? getHighResArtwork(
+                  firstTrack.thumbnail || firstTrack.cover || firstTrack.image || firstTrack.thumbnails?.[firstTrack.thumbnails.length - 1]?.url,
+                  firstTrack.videoId || firstTrack.id
+                )
+              : '';
             const plCover =
-              firstTrack?.thumbnail ||
-              firstTrack?.cover ||
-              firstTrack?.image ||
+              firstTrackArt ||
               pl.cover ||
               'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=400&auto=format&fit=crop&q=80';
             const isDraggingThis = draggingPlaylistIdx === plIdx;
@@ -225,6 +230,13 @@ const Library = () => {
                       src={plCover}
                       alt={pl.title}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      onError={(e) => {
+                        e.currentTarget.onerror = null;
+                        const vId = firstTrack?.videoId || firstTrack?.id;
+                        e.currentTarget.src = vId
+                          ? `https://i.ytimg.com/vi/${vId}/hqdefault.jpg`
+                          : 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=400&auto=format&fit=crop&q=80';
+                      }}
                     />
                   </div>
                   <div className="min-w-0">
