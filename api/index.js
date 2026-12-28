@@ -185,12 +185,13 @@ function parseMusicItem(item) {
   } else if (browseId?.startsWith("VL") || subtitleText.includes("playlist")) {
     resultType = "playlist";
   }
+  const allArtistNames = artists.map((a) => a.name).filter(Boolean).join(", ");
   return {
     title,
     thumbnails: [{ url: thumbnail || (videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : "") }],
     videoId,
     browseId,
-    artist: (artists && artists[0]?.name) || "",
+    artist: allArtistNames,
     artists,
     duration,
     resultType

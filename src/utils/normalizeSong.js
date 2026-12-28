@@ -146,13 +146,18 @@ export const normalizeSong = (song, fallbackArtist = '') => {
   const rawTitle = song.title || song.name || 'Unknown Title';
 
   let artist = '';
+  const artistsArrayStr = Array.isArray(song.artists) && song.artists.length > 0
+    ? song.artists
+        .map((a) => (typeof a === 'string' ? a : a?.name || ''))
+        .filter((a) => a && a !== 'Unknown Artist')
+        .join(', ')
+    : '';
+
   if (typeof song.artist === 'string' && song.artist.trim() && song.artist !== 'Unknown Artist') {
-    artist = song.artist.trim();
-  } else if (Array.isArray(song.artists) && song.artists.length > 0) {
-    artist = song.artists
-      .map((a) => (typeof a === 'string' ? a : a.name || ''))
-      .filter((a) => a && a !== 'Unknown Artist')
-      .join(', ');
+    const rawStr = song.artist.trim();
+    artist = (artistsArrayStr && artistsArrayStr.length > rawStr.length) ? artistsArrayStr : rawStr;
+  } else if (artistsArrayStr) {
+    artist = artistsArrayStr;
   } else if (typeof song.author === 'string' && song.author.trim()) {
     artist = song.author.trim();
   } else if (typeof song.uploader === 'string' && song.uploader.trim()) {
@@ -217,6 +222,8 @@ export const normalizeSong = (song, fallbackArtist = '') => {
     title,
     name: title,
     artist: finalArtist,
+    artists: Array.isArray(song.artists) ? song.artists : undefined,
+    album: typeof song.album === 'string' ? song.album : (song.album?.name || ''),
     thumbnail,
     duration: song.duration || song.length || '',
     browseId: song.browseId,

@@ -231,7 +231,15 @@ const Search = () => {
     const byArtist = rawSongs.filter((s) => {
       const sa = (s.artist || '').toLowerCase();
       const st = (s.title || '').toLowerCase();
-      return sa.includes(matchedArtistName) || st.includes(matchedArtistName) || artistTokens.some((tok) => sa.includes(tok));
+      const extraArtists = Array.isArray(s.artists)
+        ? s.artists.map((a) => (typeof a === 'string' ? a : a?.name || '').toLowerCase()).join(' ')
+        : '';
+      const combinedArtists = `${sa} ${extraArtists}`;
+      return (
+        combinedArtists.includes(matchedArtistName) ||
+        st.includes(matchedArtistName) ||
+        artistTokens.some((tok) => combinedArtists.includes(tok))
+      );
     });
     if (byArtist.length >= 5) {
       songs = byArtist;

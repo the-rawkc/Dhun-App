@@ -34,6 +34,8 @@ import {
   FaPlus,
   FaDownload,
   FaCheck,
+  FaInfoCircle,
+  FaTimes,
 } from 'react-icons/fa';
 import { saveTrackOffline, getOfflineTrack, isTrackDownloadedSync } from '../../services/offlineStorage';
 import SyncedLyrics from '../SyncedLyrics';
@@ -91,6 +93,7 @@ const MobilePlayerModal = ({ onOpenQueue }) => {
 
   const [activeTab, setActiveTab] = useState('art'); // 'art' | 'lyrics'
   const [menuOpen, setMenuOpen] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
   const [downloadStatus, setDownloadStatus] = useState('idle');
   const menuRef = useRef(null);
 
@@ -128,6 +131,7 @@ const MobilePlayerModal = ({ onOpenQueue }) => {
     if (!isMobilePlayerOpen) {
       setActiveTab('art');
       setMenuOpen(false);
+      setInfoOpen(false);
     }
   }, [isMobilePlayerOpen]);
 
@@ -360,6 +364,17 @@ const MobilePlayerModal = ({ onOpenQueue }) => {
                   <FaMicrophoneAlt className="text-xs text-rose-400 shrink-0" />
                   <span>Live Lyrics</span>
                 </button>
+
+                <button
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setInfoOpen(true);
+                  }}
+                  className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-semibold hover:bg-rose-500/20 hover:text-rose-400 transition-colors text-left border-t border-white/10"
+                >
+                  <FaInfoCircle className="text-xs text-rose-400 shrink-0" />
+                  <span>Song Info</span>
+                </button>
               </div>
             )}
           </div>
@@ -419,13 +434,85 @@ const MobilePlayerModal = ({ onOpenQueue }) => {
         </div>
       )}
 
+      {/* Song Info Modal */}
+      {infoOpen && (
+        <div
+          onClick={() => setInfoOpen(false)}
+          className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-md p-4 animate-fade-in"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-3xl bg-neutral-900 border border-white/15 p-5 text-white shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <div className="flex items-center gap-2">
+                <FaInfoCircle className="text-rose-500 text-sm" />
+                <h3 className="text-sm font-bold tracking-wide">Song Information</h3>
+              </div>
+              <button
+                onClick={() => setInfoOpen(false)}
+                className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white/80"
+                aria-label="Close info"
+              >
+                <FaTimes className="text-xs" />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <img
+                src={activeSong.thumbnail}
+                alt={activeSong.title}
+                className="w-16 h-16 rounded-xl object-cover border border-white/10 shrink-0"
+              />
+              <div className="min-w-0">
+                <p className="text-base font-extrabold text-white truncate">{activeSong.title}</p>
+                <p className="text-xs text-rose-400 mt-0.5 line-clamp-2">{activeSong.artist}</p>
+              </div>
+            </div>
+
+            <div className="space-y-2.5 text-xs bg-white/5 rounded-2xl p-3.5 border border-white/10">
+              <div className="flex justify-between gap-3">
+                <span className="text-white/50 shrink-0">Artists</span>
+                <span className="text-right font-medium text-white">
+                  {renderArtistLinks(activeSong.artist, 'text-rose-400 hover:text-white')}
+                </span>
+              </div>
+              {activeSong.album && (
+                <div className="flex justify-between gap-3">
+                  <span className="text-white/50 shrink-0">Album</span>
+                  <span className="text-right font-medium text-white truncate">{activeSong.album}</span>
+                </div>
+              )}
+              <div className="flex justify-between gap-3">
+                <span className="text-white/50 shrink-0">Duration</span>
+                <span className="text-right font-medium text-white">
+                  {duration > 0 ? formatTime(duration) : (activeSong.duration || '—')}
+                </span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-white/50 shrink-0">Track ID</span>
+                <span className="text-right font-mono text-[11px] text-white/80 truncate">
+                  {activeSong.videoId || activeSong.id || '—'}
+                </span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-white/50 shrink-0">Offline Status</span>
+                <span className={`text-right font-semibold ${downloadStatus === 'downloaded' ? 'text-emerald-400' : 'text-white/80'}`}>
+                  {downloadStatus === 'downloaded' ? 'Downloaded Offline' : 'Online Streaming'}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Track Info & Action Buttons (Shifted upwards) */}
       <div className="px-6 pt-1 pb-1 flex items-center justify-between shrink-0">
         <div className="flex flex-col min-w-0 pr-4">
           <h2 className="text-xl sm:text-2xl font-black text-white truncate drop-shadow-lg">
             {activeSong.title}
           </h2>
-          <div className="text-sm font-semibold text-white/80 truncate mt-0.5 drop-shadow-sm">
+          <div className="text-sm font-semibold text-white/80 line-clamp-2 leading-snug mt-0.5 drop-shadow-sm">
             {renderArtistLinks(activeSong.artist, 'text-rose-400 hover:text-white')}
           </div>
         </div>
