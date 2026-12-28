@@ -19,6 +19,7 @@ const TopBar = () => {
 
   const [query, setQuery] = useState('');
   const [suggestions, setSuggestions] = useState([]);
+  const [isLoadingSuggestions, setIsLoadingSuggestions] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
   const [user, setUser] = useState(getActiveSession());
   const containerRef = useRef(null);
@@ -27,6 +28,10 @@ const TopBar = () => {
     if (location.pathname.startsWith('/search/')) {
       const term = decodeURIComponent(location.pathname.replace('/search/', ''));
       setQuery(term);
+    } else {
+      setQuery('');
+      setSuggestions([]);
+      setIsFocused(false);
     }
   }, [location.pathname]);
 
@@ -34,25 +39,39 @@ const TopBar = () => {
     setUser(getActiveSession());
   }, [location.pathname]);
 
-  // Fast auto-complete suggestions
+  // Fast music-only auto-complete suggestions
   useEffect(() => {
-    if (!query.trim() || query.length < 2) {
+    const trimmed = query.trim();
+    if (!trimmed || trimmed.length < 2) {
       setSuggestions([]);
+      setIsLoadingSuggestions(false);
       return;
     }
 
+    setIsLoadingSuggestions(true);
+    const controller = new AbortController();
     const timer = setTimeout(() => {
-      fetch(`${API_BASE}/api/search/suggestions?q=${encodeURIComponent(query.trim())}`)
+      fetch(`${API_BASE}/api/search/suggestions?q=${encodeURIComponent(trimmed)}&music=1`, {
+        signal: controller.signal,
+      })
         .then((res) => res.json())
         .then((data) => {
           if (data?.suggestions) {
             setSuggestions(data.suggestions.slice(0, 6));
+          } else {
+            setSuggestions([]);
           }
         })
-        .catch(() => setSuggestions([]));
-    }, 150);
+        .catch((err) => {
+          if (err?.name !== 'AbortError') setSuggestions([]);
+        })
+        .finally(() => setIsLoadingSuggestions(false));
+    }, 140);
 
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [query]);
 
   useEffect(() => {
@@ -96,7 +115,13 @@ const TopBar = () => {
       {location.pathname !== '/' && (
         <button
           type="button"
-          onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/'))}
+          onClick={() => {
+            if (window.history.state?.idx > 0) {
+              navigate(-1);
+            } else {
+              navigate('/');
+            }
+          }}
           className="shrink-0 p-2.5 rounded-full bg-slate-500/10 hover:bg-slate-500/20 theme-text-main transition-all active:scale-95"
           title="Back"
           aria-label="Back"
@@ -127,14 +152,20 @@ const TopBar = () => {
 
       {/* Search Bar Container */}
       <div ref={containerRef} className="relative flex-1 max-w-xl">
-        <form onSubmit={handleSearchSubmit} className="relative flex items-center">
+        <form onSubmit={handleSearchSubmit} className="relative flex items-center group">
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onFocus={() => setIsFocused(true)}
-            placeholder="Search Hindi, Punjabi, Bollywood songs or artists..."
-            className="w-full pl-4 pr-11 py-2.5 rounded-full bg-slate-500/10 border theme-border theme-text-main placeholder-slate-400 text-xs md:text-sm focus:outline-none focus:border-rose-500 transition-all"
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                setIsFocused(false);
+                e.currentTarget.blur();
+              }
+            }}
+            placeholder="Search songs, artists, or albums..."
+            className="w-full pl-4 pr-16 py-2.5 rounded-full bg-slate-500/10 border theme-border theme-text-main placeholder-slate-400 text-xs md:text-sm focus:outline-none focus:bg-slate-500/15 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/25 transition-all duration-200"
           />
           {query && (
             <button
@@ -143,7 +174,8 @@ const TopBar = () => {
                 setQuery('');
                 setSuggestions([]);
               }}
-              className="absolute right-9 p-1 theme-text-muted hover:theme-text-main"
+              className="absolute right-10 p-1.5 rounded-full theme-text-muted hover:theme-text-main hover:bg-slate-500/15 transition-colors"
+              aria-label="Clear search"
             >
               <FaTimes className="text-xs" />
             </button>
@@ -151,30 +183,53 @@ const TopBar = () => {
           {/* Search Icon on the RIGHT */}
           <button
             type="submit"
-            className="absolute right-3.5 p-1 theme-text-muted hover:text-rose-500 transition-colors"
+            className="absolute right-2.5 p-1.5 rounded-full theme-text-muted hover:text-rose-500 hover:bg-rose-500/10 transition-all"
             title="Search"
             aria-label="Search"
           >
-            <FaSearch className="text-sm" />
+            {isLoadingSuggestions ? (
+              <span className="block w-3.5 h-3.5 border-2 border-rose-500/30 border-t-rose-500 rounded-full animate-spin" />
+            ) : (
+              <FaSearch className="text-sm" />
+            )}
           </button>
         </form>
 
-        {/* Fast Autocomplete Dropdown */}
-        {isFocused && suggestions.length > 0 && (
-          <div className="absolute top-full left-0 right-0 mt-2 py-2 rounded-2xl theme-bg-card border theme-border shadow-2xl backdrop-blur-xl z-50 overflow-hidden animate-fade-in">
-            <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider theme-text-muted">
-              Fast Suggestions
-            </div>
-            {suggestions.map((item, idx) => (
-              <div
-                key={idx}
-                onMouseDown={() => handleSuggestionClick(item)}
-                className="flex items-center gap-3 px-4 py-2 hover:bg-slate-500/10 cursor-pointer text-xs md:text-sm theme-text-main hover:text-rose-500 transition-colors"
-              >
-                <FaSearch className="text-[10px] theme-text-muted" />
-                <span className="truncate">{item}</span>
-              </div>
-            ))}
+        {/* Smooth Music-Only Autocomplete Dropdown */}
+        {isFocused && query.trim().length >= 2 && (suggestions.length > 0 || !isLoadingSuggestions) && (
+          <div className="absolute top-full left-0 right-0 mt-2 py-2 rounded-2xl theme-bg-card/95 border theme-border shadow-2xl backdrop-blur-xl z-50 overflow-hidden animate-fade-in transition-all duration-200">
+            {suggestions.length > 0 && (
+              <>
+                <div className="px-4 py-1 text-[10px] font-bold uppercase tracking-wider text-rose-500/90">
+                  Music Suggestions
+                </div>
+                {suggestions.map((item, idx) => (
+                  <button
+                    type="button"
+                    key={idx}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      handleSuggestionClick(item);
+                    }}
+                    className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-rose-500/10 active:bg-rose-500/15 cursor-pointer text-xs md:text-sm theme-text-main hover:text-rose-500 transition-colors text-left"
+                  >
+                    <FaSearch className="text-[11px] theme-text-muted shrink-0" />
+                    <span className="truncate font-medium">{item}</span>
+                  </button>
+                ))}
+              </>
+            )}
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                handleSuggestionClick(query.trim());
+              }}
+              className="w-full flex items-center justify-between px-4 py-2.5 border-t theme-border hover:bg-rose-500/10 text-xs font-semibold text-rose-500 transition-colors text-left"
+            >
+              <span className="truncate">Search for &ldquo;{query.trim()}&rdquo;</span>
+              <span className="text-[10px] uppercase tracking-wider opacity-80 shrink-0 ml-2">Go →</span>
+            </button>
           </div>
         )}
       </div>

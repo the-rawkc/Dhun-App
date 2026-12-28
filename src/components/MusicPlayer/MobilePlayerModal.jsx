@@ -32,7 +32,10 @@ import {
   FaUser,
   FaCompactDisc,
   FaPlus,
+  FaDownload,
+  FaCheck,
 } from 'react-icons/fa';
+import { saveTrackOffline, getOfflineTrack, isTrackDownloadedSync } from '../../services/offlineStorage';
 import SyncedLyrics from '../SyncedLyrics';
 
 const formatTime = (secs) => {
@@ -88,7 +91,37 @@ const MobilePlayerModal = ({ onOpenQueue }) => {
 
   const [activeTab, setActiveTab] = useState('art'); // 'art' | 'lyrics'
   const [menuOpen, setMenuOpen] = useState(false);
+  const [downloadStatus, setDownloadStatus] = useState('idle');
   const menuRef = useRef(null);
+
+  useEffect(() => {
+    const vId = activeSong?.videoId || activeSong?.id;
+    if (!vId) {
+      setDownloadStatus('idle');
+      return;
+    }
+    if (isTrackDownloadedSync(vId)) {
+      setDownloadStatus('downloaded');
+      return;
+    }
+    setDownloadStatus('idle');
+    getOfflineTrack(vId)
+      .then((item) => {
+        if (item) setDownloadStatus('downloaded');
+      })
+      .catch(() => {});
+  }, [activeSong?.videoId, activeSong?.id]);
+
+  const handleDownloadTrack = async () => {
+    if (!activeSong || downloadStatus === 'downloaded' || downloadStatus === 'downloading') return;
+    setDownloadStatus('downloading');
+    try {
+      await saveTrackOffline(activeSong);
+      setDownloadStatus('downloaded');
+    } catch (e) {
+      setDownloadStatus('idle');
+    }
+  };
 
   // Always reset to Poster View and close 3-dot menu whenever the playing window closes
   useEffect(() => {
@@ -289,6 +322,32 @@ const MobilePlayerModal = ({ onOpenQueue }) => {
                 >
                   {isFav ? <FaHeart className="text-xs text-rose-500 shrink-0" /> : <FaRegHeart className="text-xs text-rose-400 shrink-0" />}
                   <span>{isFav ? 'Remove from Liked' : 'Add to Liked'}</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setMenuOpen(false);
+                    handleDownloadTrack();
+                  }}
+                  disabled={downloadStatus === 'downloading'}
+                  className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-semibold hover:bg-rose-500/20 hover:text-rose-400 transition-colors text-left disabled:opacity-60"
+                >
+                  {downloadStatus === 'downloaded' ? (
+                    <>
+                      <FaCheck className="text-xs text-emerald-400 shrink-0" />
+                      <span className="text-emerald-400">Downloaded Offline</span>
+                    </>
+                  ) : downloadStatus === 'downloading' ? (
+                    <>
+                      <span className="w-3 h-3 border-2 border-rose-400/30 border-t-rose-400 rounded-full animate-spin shrink-0" />
+                      <span>Downloading...</span>
+                    </>
+                  ) : (
+                    <>
+                      <FaDownload className="text-xs text-rose-400 shrink-0" />
+                      <span>Download Offline</span>
+                    </>
+                  )}
                 </button>
 
                 <button

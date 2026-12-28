@@ -279,7 +279,7 @@ const Library = () => {
       {/* ─── TAB 2: OFFLINE DOWNLOADS (Played Without Internet!) ─────── */}
       {activeTab === 'downloads' && (
         <div className="flex flex-col gap-4">
-          <div className="flex items-center justify-between p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20">
             <div>
               <span className="text-sm font-bold text-emerald-500">100% Offline Playback Ready</span>
               <p className="text-xs theme-text-muted mt-0.5">
@@ -287,13 +287,22 @@ const Library = () => {
               </p>
             </div>
             {offlineSongs.length > 0 && (
-              <button
-                onClick={handlePlayOfflineAll}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs"
-              >
-                <FaPlay className="text-[10px]" />
-                <span>Play All Offline</span>
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  onClick={() => dispatch(shufflePlayTracks({ tracks: offlineSongs }))}
+                  className="flex items-center gap-2 px-4 py-2.5 rounded-full bg-slate-500/20 hover:bg-slate-500/30 theme-text-main font-bold text-xs transition-all"
+                >
+                  <FaRandom className="text-[10px]" />
+                  <span>Shuffle Play</span>
+                </button>
+                <button
+                  onClick={handlePlayOfflineAll}
+                  className="flex items-center gap-2 px-5 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs"
+                >
+                  <FaPlay className="text-[10px]" />
+                  <span>Play All Offline</span>
+                </button>
+              </div>
             )}
           </div>
 
@@ -331,23 +340,30 @@ const Library = () => {
       {/* ─── TAB 3: LIKED SONGS ─────────────────────────────────────── */}
       {activeTab === 'liked' && (
         <div className="flex flex-col gap-4">
-          <div className="flex items-center justify-between">
-            <button
-              onClick={() => setActiveTab('playlists')}
-              className="p-2.5 rounded-full bg-slate-500/10 hover:bg-slate-500/20 theme-text-main transition-all"
-              title="Playlists"
-              aria-label="Playlists"
-            >
-              <FaArrowLeft className="text-xs" />
-            </button>
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-lg font-bold theme-text-main">Liked Songs</h2>
+              <p className="text-xs theme-text-muted">
+                {favorites.length} {favorites.length === 1 ? 'song' : 'songs'}
+              </p>
+            </div>
             {favorites.length > 0 && (
-              <button
-                onClick={handlePlayFavorites}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-md shadow-rose-600/30"
-              >
-                <FaPlay className="text-[10px]" />
-                <span>Play Liked Songs</span>
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  onClick={() => dispatch(shufflePlayTracks({ tracks: favorites }))}
+                  className="flex items-center gap-2 px-4 py-2.5 rounded-full bg-slate-500/20 hover:bg-slate-500/30 theme-text-main font-bold text-xs transition-all"
+                >
+                  <FaRandom className="text-[10px]" />
+                  <span>Shuffle Play</span>
+                </button>
+                <button
+                  onClick={handlePlayFavorites}
+                  className="flex items-center gap-2 px-5 py-2.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-md shadow-rose-600/30"
+                >
+                  <FaPlay className="text-[10px]" />
+                  <span>Play Liked Songs</span>
+                </button>
+              </div>
             )}
           </div>
           {favorites.length > 0 ? (

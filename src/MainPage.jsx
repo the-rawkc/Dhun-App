@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import Sidebar from './components/Sidebar';
 import TopBar from './components/TopBar';
@@ -9,7 +9,12 @@ import AddToPlaylistModal from './components/AddToPlaylistModal';
 import EqualizerModal from './components/EqualizerModal';
 import AuthLandingModal from './components/Auth/AuthLandingModal';
 import { getActiveSession, fetchCloudProfile } from './services/authService';
-import { loadCloudUserData } from './redux/features/playerSlice';
+import {
+  loadCloudUserData,
+  toggleMobilePlayer,
+  setIsEqualizerModalOpen,
+  closeAddToPlaylistModal,
+} from './redux/features/playerSlice';
 import {
   Home,
   Search,
@@ -29,9 +34,52 @@ import {
 
 const MainPage = () => {
   const dispatch = useDispatch();
-  const { activeSong } = useSelector((state) => state.player);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const {
+    activeSong,
+    isMobilePlayerOpen,
+    isEqualizerModalOpen,
+    isAddToPlaylistModalOpen,
+  } = useSelector((state) => state.player);
   const [session, setSession] = useState(getActiveSession());
   const [showAuthLanding, setShowAuthLanding] = useState(!getActiveSession());
+
+  useEffect(() => {
+    window.__dhunHandleBack = () => {
+      if (isMobilePlayerOpen) {
+        dispatch(toggleMobilePlayer(false));
+        return true;
+      }
+      if (isEqualizerModalOpen) {
+        dispatch(setIsEqualizerModalOpen(false));
+        return true;
+      }
+      if (isAddToPlaylistModalOpen) {
+        dispatch(closeAddToPlaylistModal());
+        return true;
+      }
+      if (window.history.state?.idx > 0) {
+        navigate(-1);
+        return true;
+      }
+      if (location.pathname !== '/') {
+        navigate('/');
+        return true;
+      }
+      return false;
+    };
+    return () => {
+      delete window.__dhunHandleBack;
+    };
+  }, [
+    isMobilePlayerOpen,
+    isEqualizerModalOpen,
+    isAddToPlaylistModalOpen,
+    location.pathname,
+    navigate,
+    dispatch,
+  ]);
 
   useEffect(() => {
     const syncLatestFromCloud = () => {

@@ -97,7 +97,7 @@ function parseTopResultCard(card) {
     return null;
   const title = card.title?.runs?.[0]?.text;
   const subtitleRuns = card.subtitle?.runs || [];
-  const thumbnail = card.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails?.[0]?.url;
+  const thumbnail = card.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails?.slice(-1)[0]?.url || card.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails?.[0]?.url;
   const videoId = card.onTap?.watchEndpoint?.videoId || card.buttons?.[0]?.buttonRenderer?.command?.watchEndpoint?.videoId;
   const browseId = card.onTap?.browseEndpoint?.browseId;
   const subtitleText = subtitleRuns.map((r) => r.text).join("");
@@ -115,7 +115,17 @@ function parseTopResultCard(card) {
     (r) => r.navigationEndpoint?.browseEndpoint?.browseEndpointContextSupportedConfigs?.browseEndpointContextMusicConfig?.pageType === "MUSIC_PAGE_TYPE_ARTIST"
   );
   const artists = artistRun ? [{ name: artistRun.text, id: artistRun.navigationEndpoint?.browseEndpoint?.browseId }] : [];
-  return { title, thumbnails: [{ url: thumbnail }], videoId, browseId, artists, resultType, isTopResult: true, subtitle: subtitleText };
+  return {
+    title,
+    thumbnails: [{ url: thumbnail || (videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : "") }],
+    videoId,
+    browseId,
+    artist: artistRun?.text || "",
+    artists,
+    resultType,
+    isTopResult: true,
+    subtitle: subtitleText,
+  };
 }
 function parseSuggestions(data) {
   const suggestions = [];
@@ -140,9 +150,27 @@ function parseMusicItem(item) {
   const subtitle = item.flexColumns?.[1]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs || [];
   let artists = subtitle.filter((r) => r.navigationEndpoint?.browseEndpoint?.browseEndpointContextSupportedConfigs?.browseEndpointContextMusicConfig?.pageType === "MUSIC_PAGE_TYPE_ARTIST").map((r) => ({ name: r.text, id: r.navigationEndpoint?.browseEndpoint?.browseId }));
   if (artists.length === 0 && subtitle.length > 0) {
-    const candidate = subtitle[0]?.text;
-    if (candidate && candidate !== "\u2022" && !candidate.match(/^\d+/) && candidate.length > 1) {
-      artists = [{ name: candidate }];
+    const ignoredLabels = new Set([
+      "song", "songs", "video", "videos", "album", "albums", "ep", "single",
+      "playlist", "playlists", "podcast", "podcasts", "episode", "artist", "artists",
+    ]);
+    for (const run of subtitle) {
+      const candidate = (run?.text || "").trim();
+      const lowerCand = candidate.toLowerCase();
+      if (
+        candidate &&
+        candidate !== "\u2022" &&
+        candidate !== "&" &&
+        candidate !== "," &&
+        !ignoredLabels.has(lowerCand) &&
+        !/^\d+([.,]\d+)?\s*(k|m|b)?\s*(plays|views|listeners|subscribers|songs|monthly)?$/i.test(candidate) &&
+        !/^\d+:\d+$/.test(candidate) &&
+        !/^\d{4}$/.test(candidate) &&
+        candidate.length > 1
+      ) {
+        artists = [{ name: candidate }];
+        break;
+      }
     }
   }
   const duration = item.fixedColumns?.[0]?.musicResponsiveListItemFixedColumnRenderer?.text?.runs?.[0]?.text;
@@ -860,15 +888,25 @@ async function handleSearchSuggestions(searchParams, ytmusic2, youtubeSearch2) {
   const query = searchParams.get("q")?.trim();
   if (!query)
     return error("Missing 'q'");
-  const cacheKey = `sugg:${query.toLowerCase()}`;
+  const music = searchParams.get("music");
+  const useMusic = music !== "0";
+  const cacheKey = `sugg:${useMusic ? "ytm" : "yt"}:${query.toLowerCase()}`;
   const cached = apiCache.get(cacheKey);
   if (cached) {
     return json({ suggestions: cached, source: "cache" });
   }
-  const music = searchParams.get("music");
-  const suggestions = music === "1" ? await ytmusic2.getSearchSuggestions(query) : await youtubeSearch2.getSuggestions(query);
+  let suggestions = [];
+  if (useMusic) {
+    try {
+      suggestions = await ytmusic2.getSearchSuggestions(query);
+    } catch {
+      suggestions = [];
+    }
+  } else {
+    suggestions = await youtubeSearch2.getSuggestions(query);
+  }
   apiCache.set(cacheKey, suggestions, 1800);
-  return json({ suggestions, source: music === "1" ? "youtube_music" : "youtube" });
+  return json({ suggestions, source: useMusic ? "youtube_music" : "youtube" });
 }
 async function handleYTSearch(searchParams, youtubeSearch2) {
   const query = searchParams.get("q");
@@ -1639,47 +1677,70 @@ async function handleAudioStream(searchParams) {
     return error("Missing query");
 
   try {
-    const rawSongTitle = title || query;
-    const cleanTitle = rawSongTitle.replace(/\s*[\(\[].*?[\)\]]/g, "").trim();
-    const cleanArtist = (artist && artist !== 'Indian Artist' && artist !== 'Unknown Artist') ? artist.trim() : "";
+    const rawSongTitle = (title || query)
+      .replace(/&amp;/gi, "&")
+      .replace(/&#0?39;|&apos;/gi, "'")
+      .replace(/&quot;/gi, '"');
+    const cleanTitle = rawSongTitle
+      .replace(/\s*[\(\[].*?[\)\]]/g, "")
+      .replace(/\s*(?:\|| - From | feat\.| ft\.).*$/i, "")
+      .trim() || rawSongTitle.trim();
+    const ignoredArtistNames = new Set([
+      "indian artist", "unknown artist", "various artists", "song", "video", "audio", "single", "ep",
+    ]);
+    const rawArtist = (artist || "").trim();
+    const cleanArtist = (rawArtist && !ignoredArtistNames.has(rawArtist.toLowerCase())) ? rawArtist : "";
     const searchTerm = cleanArtist ? `${cleanTitle} ${cleanArtist}`.trim() : cleanTitle;
     const searchUrl = `https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&n=10&p=1&_marker=0&ctx=web6dot0&q=${encodeURIComponent(searchTerm)}`;
     const sRes = await fetch(searchUrl, {
       headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" }
     });
     const sData = await sRes.json();
-    const isGoodMatch = (cand) => {
+    const normalizeMatchText = (str) =>
+      String(str || "")
+        .replace(/&amp;/gi, "&")
+        .replace(/&#0?39;|&apos;/gi, "'")
+        .replace(/&quot;/gi, '"')
+        .replace(/\s*[\(\[].*?[\)\]]/g, "")
+        .toLowerCase()
+        .replace(/[.,\-_'"!?:/\\|]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+    const isGoodMatch = (cand, requireArtist = true) => {
       if (!cand || !cand.encrypted_media_url) return false;
-      const candTitle = (cand.song || cand.title || "").toLowerCase().replace(/[\.\,\-\_\'\"]/g, " ").replace(/\s+/g, " ").trim();
-      const reqTitle = cleanTitle.toLowerCase().replace(/[\.\,\-\_\'\"]/g, " ").replace(/\s+/g, " ").trim();
+      const candTitle = normalizeMatchText(cand.song || cand.title || "");
+      const reqTitle = normalizeMatchText(cleanTitle);
+      if (!candTitle || !reqTitle) return false;
       const titleMatch = candTitle === reqTitle || candTitle.includes(reqTitle) || reqTitle.includes(candTitle);
       if (!titleMatch) return false;
 
-      if (cleanArtist) {
+      if (requireArtist && cleanArtist) {
         const candArtist = (cand.primary_artists || cand.singers || cand.artist || "").toLowerCase();
         const reqArtist = cleanArtist.toLowerCase().trim();
-        const artistWords = reqArtist.split(/[\s,]+/).filter((w) => w.length > 2);
+        const artistWords = reqArtist.split(/[\s,&]+/).filter((w) => w.length > 2);
         const artistMatch = candArtist.includes(reqArtist) || (artistWords.length > 0 && artistWords.some((w) => candArtist.includes(w)));
         if (!artistMatch) return false;
       }
 
-      if (candTitle.includes("tribute") || candTitle.includes("mashup") || candTitle.includes("karaoke")) {
+      if (candTitle.includes("tribute") || candTitle.includes("karaoke")) {
         return false;
       }
 
       return true;
     };
 
-    let item = Array.isArray(sData?.results) ? sData.results.find(isGoodMatch) : null;
+    let item = Array.isArray(sData?.results) ? sData.results.find((c) => isGoodMatch(c, true)) : null;
 
-    // If not found with artist, try clean query alone with validation
-    if (!item && cleanArtist) {
+    // If not found with artist constraint, try clean query alone (allow strong title match even if composer/singer differs)
+    if (!item) {
       const fallbackUrl = `https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&n=10&p=1&_marker=0&ctx=web6dot0&q=${encodeURIComponent(cleanTitle)}`;
       const fRes = await fetch(fallbackUrl, {
         headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" }
       });
       const fData = await fRes.json();
-      item = Array.isArray(fData?.results) ? fData.results.find(isGoodMatch) : null;
+      item = Array.isArray(fData?.results)
+        ? (fData.results.find((c) => isGoodMatch(c, true)) || fData.results.find((c) => isGoodMatch(c, false)))
+        : null;
     }
 
     if (!item) {
@@ -1697,7 +1758,7 @@ async function handleAudioStream(searchParams) {
         });
         const dData = await dRes.json();
         const candItem = dData[song.id];
-        if (isGoodMatch(candItem)) {
+        if (isGoodMatch(candItem, false)) {
           item = candItem;
         }
       }
