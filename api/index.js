@@ -163,7 +163,7 @@ function parseMusicItem(item) {
         candidate !== "&" &&
         candidate !== "," &&
         !ignoredLabels.has(lowerCand) &&
-        !/^\d+([.,]\d+)?\s*(k|m|b)?\s*(plays|views|listeners|subscribers|songs|monthly)?$/i.test(candidate) &&
+        !/^\d+([.,]\d+)?\s*(k|m|b)?\s*(plays|views|listeners|subscribers|songs|monthly(\s+(audience|listeners))?)?$/i.test(candidate) &&
         !/^\d+:\d+$/.test(candidate) &&
         !/^\d{4}$/.test(candidate) &&
         candidate.length > 1
@@ -868,19 +868,62 @@ async function handleSearch(req, searchParams, ytmusic2, youtubeSearch2) {
   let language = searchParams.get("language") || searchParams.get("hl") || "en";
   if (!query && !continuationToken)
     return error("Missing 'q' or 'continuationToken'");
-  const cacheKey = `search:${query}:${filter || "all"}:${region}:${language}`;
+  const cacheKey = `search:v3:${query}:${filter || "all"}:${region}:${language}`;
   const cached = apiCache.get(cacheKey);
   if (cached) {
     return json(cached);
   }
-  const results = await ytmusic2.search(
-    query,
-    filter,
-    continuationToken,
-    ignoreSpelling,
-    region,
-    language
-  );
+
+  let results;
+  if (!filter && !continuationToken && query) {
+    // Spotify-style All Search: fetch unfiltered (for Top Artist & Albums) + dedicated Songs in parallel
+    const [allRes, songsRes] = await Promise.all([
+      ytmusic2.search(query, void 0, void 0, ignoreSpelling, region, language).catch(() => ({ results: [], continuationToken: null })),
+      ytmusic2.search(query, "songs", void 0, ignoreSpelling, region, language).catch(() => ({ results: [], continuationToken: null })),
+    ]);
+
+    const merged = [];
+    const seen = new Set();
+    const pushUnique = (item) => {
+      if (!item) return;
+      const key = item.videoId || item.browseId || `${item.resultType}:${item.title}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      merged.push(item);
+    };
+
+    // 1. Keep artists & albums from unfiltered search
+    for (const item of allRes?.results || []) {
+      if (item.resultType === "artist" || item.resultType === "album" || item.browseId?.startsWith("UC") || item.browseId?.startsWith("MPRE")) {
+        pushUnique(item);
+      }
+    }
+    // 2. Add clean dedicated songs (with full multi-artist credits) first
+    for (const item of songsRes?.results || []) {
+      pushUnique(item);
+    }
+    // 3. Add any remaining playable songs from unfiltered search that have a real artist
+    for (const item of allRes?.results || []) {
+      if (item.videoId && item.resultType === "song" && item.artist) {
+        pushUnique(item);
+      }
+    }
+
+    results = {
+      results: merged,
+      continuationToken: songsRes?.continuationToken || allRes?.continuationToken || null,
+    };
+  } else {
+    results = await ytmusic2.search(
+      query,
+      filter,
+      continuationToken,
+      ignoreSpelling,
+      region,
+      language
+    );
+  }
+
   const responsePayload = { query, filter, region, language, ...results };
   apiCache.set(cacheKey, responsePayload, 600);
   return json(responsePayload);

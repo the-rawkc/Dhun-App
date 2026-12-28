@@ -33,7 +33,7 @@ const Search = () => {
   const queryTerm = searchTerm ? decodeURIComponent(searchTerm).trim() : 'trending hindi songs';
 
   useEffect(() => {
-    const cacheKey = `tt_search_v2_${queryTerm}_${activeFilter}`;
+    const cacheKey = `tt_search_v3_${queryTerm}_${activeFilter}`;
     try {
       const cached = sessionStorage.getItem(cacheKey);
       if (cached) {
@@ -73,17 +73,6 @@ const Search = () => {
         const res = await response.json().catch(() => ({}));
         combined = res?.results || (Array.isArray(res) ? res : []);
         nextTok = res?.continuationToken || null;
-
-        // In 'All Results' tab or whenever song count is under 25, append dedicated songs query so all songs for this topic/search show
-        if (!activeFilter && combined.filter((i) => i.videoId || i.resultType === 'song').length < 25) {
-          try {
-            const songsRes = await fetch(`${API_BASE}/api/search?q=${encodeURIComponent(queryTerm)}&filter=songs&language=en&hl=en`).then((r) => r.json());
-            if (songsRes?.results?.length) {
-              combined = [...combined, ...songsRes.results];
-              nextTok = nextTok || songsRes.continuationToken || null;
-            }
-          } catch (e) {}
-        }
 
         // Deduplicate items by videoId or browseId
         const seen = new Set();
@@ -177,7 +166,10 @@ const Search = () => {
   const decodedTerm = searchTerm ? decodeURIComponent(searchTerm) : '';
   const cleanQueryLower = decodedTerm.toLowerCase().trim();
 
-  const artists = results.filter((item) => item.resultType === 'artist' || item.browseId?.startsWith('UC'));
+  const artists = results.filter(
+    (item) => (item.resultType === 'artist' || item.browseId?.startsWith('UC')) &&
+      (item.artist || '').toLowerCase() !== 'profile'
+  );
   const albums = results.filter((item) => item.resultType === 'album' || item.browseId?.startsWith('MPRE'));
 
   // Only show artist at the top when its name matches 100%
